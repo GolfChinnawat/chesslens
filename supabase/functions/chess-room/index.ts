@@ -53,6 +53,7 @@ Deno.serve(async (request: Request) => {
         .select()
         .eq('white_id', auth.user.id)
         .is('black_id', null)
+        .is('discord_instance', null)
         .maybeSingle()
       if (existing.error) throw existing.error
       return existing.data
@@ -78,6 +79,8 @@ Deno.serve(async (request: Request) => {
       .maybeSingle()
     if (error) throw error
     if (!data) return respond({ error: 'room_unavailable' }, 404)
+    if (body.action === 'join' && data.discord_instance)
+      return respond({ error: 'room_unavailable' }, 404)
     const room = data as Room
     const now = Date.now()
     const patch = roomChange(room, auth.user.id, body.action, body.move, now)
