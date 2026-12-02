@@ -73,7 +73,9 @@ Deno.serve(async (request: Request) => {
       !/^[A-Za-z0-9_-]{1,180}$/.test(instance) ||
       !['auto', 'create', 'join', 'watch'].includes(mode) ||
       !['w', 'b', 'random'].includes(side) ||
-      (mode === 'create' && minutes !== null && ![1, 3, 5].includes(minutes))
+      (mode === 'create' &&
+        minutes !== null &&
+        ![1, 3, 5, 10].includes(minutes))
     )
       return respond({ error: 'invalid_request' }, 400)
 
