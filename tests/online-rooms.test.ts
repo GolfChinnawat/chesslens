@@ -136,6 +136,31 @@ it('isolates live room reads, rejects client writes and admits a single join', a
         db.query('update online_rooms set white_ms=900000'),
       ).rejects.toThrow()
     }
+    await db.exec('reset role')
+    await db.exec(
+      readFileSync(new URL(
+        '../supabase/migrations/20261202120000_discord_activity_rooms.sql',
+        import.meta.url,
+      ), 'utf8'),
+    )
+    const join = (user: string, name: string) => db.query(
+      'select id, white_name, black_name, revision from public.join_discord_chess_room($1, $2, $3)',
+      ['i-discord-friends', user, name],
+    )
+    await db.exec('set role authenticated')
+    await expect(join(outsider, 'Other')).rejects.toThrow()
+    await db.exec('reset role; set role service_role')
+    const first = (await join(white, 'White player')).rows[0]
+    expect(first).toMatchObject({ white_name: 'White player', black_name: null, revision: 0 })
+    const second = (await join(black, 'Black player')).rows[0]
+    expect(second).toMatchObject({
+      id: (first as { id: string }).id,
+      white_name: 'White player',
+      black_name: 'Black player',
+      revision: 1,
+    })
+    expect((await join(black, 'Black player')).rows[0]).toEqual(second)
+    expect((await join(outsider, 'Other')).rows[0]).toMatchObject({ id: null })
   } finally {
     await db.close()
   }
