@@ -138,20 +138,28 @@ it('isolates live room reads, rejects client writes and admits a single join', a
     }
     await db.exec('reset role')
     await db.exec(
-      readFileSync(new URL(
-        '../supabase/migrations/20261202120000_discord_activity_rooms.sql',
-        import.meta.url,
-      ), 'utf8'),
+      readFileSync(
+        new URL(
+          '../supabase/migrations/20261202120000_discord_activity_rooms.sql',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
     )
-    const join = (user: string, name: string) => db.query(
-      'select id, white_name, black_name, revision from public.join_discord_chess_room($1, $2, $3)',
-      ['i-discord-friends', user, name],
-    )
+    const join = (user: string, name: string) =>
+      db.query(
+        'select id, white_name, black_name, revision from public.join_discord_chess_room($1, $2, $3)',
+        ['i-discord-friends', user, name],
+      )
     await db.exec('set role authenticated')
     await expect(join(outsider, 'Other')).rejects.toThrow()
     await db.exec('reset role; set role service_role')
     const first = (await join(white, 'White player')).rows[0]
-    expect(first).toMatchObject({ white_name: 'White player', black_name: null, revision: 0 })
+    expect(first).toMatchObject({
+      white_name: 'White player',
+      black_name: null,
+      revision: 0,
+    })
     const second = (await join(black, 'Black player')).rows[0]
     expect(second).toMatchObject({
       id: (first as { id: string }).id,
@@ -161,6 +169,76 @@ it('isolates live room reads, rejects client writes and admits a single join', a
     })
     expect((await join(black, 'Black player')).rows[0]).toEqual(second)
     expect((await join(outsider, 'Other')).rows[0]).toMatchObject({ id: null })
+    await db.exec('reset role')
+    await db.exec(
+      readFileSync(
+        new URL(
+          '../supabase/migrations/20261202131000_discord_match_options_and_reviews.sql',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    )
+    await db.exec('set role service_role')
+    const enter = (user: string, mode: string) =>
+      db.query<Room>(
+        "select * from public.enter_discord_chess_room('i-new-game', $1, 'Discord name', $2, 'b', null)",
+        [user, mode],
+      )
+    const host = (await enter(white, 'create')).rows[0]
+    expect(host).toMatchObject({ timed: false, white_ms: 0, host_side: 'b' })
+    const game = (await enter(black, 'join')).rows[0]
+    expect(game).toMatchObject({
+      white_id: black,
+      black_id: white,
+      id: host.id,
+    })
+    expect(
+      roomChange(game, black, 'timeout', null, Date.now() + 600_000),
+    ).toEqual({})
+    const moved = {
+      ...game,
+      ...roomChange(game, black, 'move', 'e2e4', Date.now()),
+    }
+    const finished = roomChange(moved, white, 'resign', null, Date.now())
+    expect(finished).toMatchObject({ result: '1-0', reason: 'resign' })
+    await db.query('update online_rooms set result=$1, pgn=$2 where id=$3', [
+      finished.result,
+      finished.pgn,
+      game.id,
+    ])
+    await db.exec('reset role; set role authenticated')
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [
+      outsider,
+    ])
+    expect(
+      (await db.query('select id from online_rooms where id=$1', [game.id]))
+        .rows,
+    ).toEqual([])
+    await db.exec('reset role; set role service_role')
+    expect((await enter(outsider, 'watch')).rows[0]).toMatchObject({
+      id: game.id,
+      black_id: white,
+    })
+    await db.exec('reset role; set role authenticated')
+    const payload = { game: { pgn: finished.pgn }, depth: 12 }
+    const submit =
+      'insert into discord_room_reviews values ($1,$2) on conflict do nothing'
+    await expect(
+      db.query(submit, [game.id, { ...payload, game: { pgn: 'incorrect' } }]),
+    ).rejects.toThrow()
+    await db.query(submit, [game.id, payload])
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [
+      white,
+    ])
+    expect(
+      (
+        await db.query(
+          'select payload from discord_room_reviews where room_id=$1',
+          [game.id],
+        )
+      ).rows,
+    ).toEqual([{ payload }])
   } finally {
     await db.close()
   }

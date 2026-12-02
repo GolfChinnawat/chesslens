@@ -1,6 +1,6 @@
 import { translate } from '../../i18n/locale'
 import { Chess } from 'chess.js'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { CapturedPieces } from '../../components/CapturedPieces'
 import { countCaptures } from '../../lib/game'
 import { MatchResult } from '../../components/MatchResult'
@@ -10,9 +10,12 @@ import './discord-activity.css'
 
 const discordAppId = '1577623993525993523'
 const inDiscord = location.hostname === `${discordAppId}.discordsays.com`
+const DiscordReview = lazy(() => import('./DiscordReview'))
 
 type Room = {
   discord_instance?: string | null
+  timed?: boolean
+  host_side?: 'w' | 'b'
   white_name?: string | null
   black_name?: string | null
   id: string
@@ -29,6 +32,14 @@ type Room = {
 }
 
 const errors: Record<string, string> = {
+  discord_game_exists: translate(
+    'มีกระดานที่เปิดอยู่แล้ว ให้กดเข้าร่วมหรือเข้าชม',
+    'There is already a board open. Join or watch that game.',
+  ),
+  no_discord_game: translate(
+    'ยังไม่มีเกมในกิจกรรมนี้ ให้คนหนึ่งกดสร้างเกมก่อน',
+    'Create a game in this Activity first.',
+  ),
   room_full: translate(
     'กิจกรรมนี้มีผู้เล่นครบสองคนแล้ว',
     'This Activity already has two players',
@@ -75,12 +86,14 @@ function MatchClock({
   active,
   yours,
   name,
+  timed,
 }: {
   color: 'w' | 'b'
   ms: number
   active: boolean
   yours: boolean
   name?: string | null
+  timed: boolean
 }) {
   const label =
     color === 'w' ? translate('ขาว', 'White') : translate('ดำ', 'Black')
@@ -102,12 +115,14 @@ function MatchClock({
           </span>
         )}
       </div>
-      <span
-        aria-label={translate('เวลาฝ่าย{0}', '{0} clock', label)}
-        className={`block font-mono text-3xl font-bold tabular-nums sm:text-4xl ${low ? 'text-rose-300' : 'text-foreground'}`}
-      >
-        {clock(ms)}
-      </span>
+      {timed && (
+        <span
+          aria-label={translate('เวลาฝ่าย{0}', '{0} clock', label)}
+          className={`block font-mono text-3xl font-bold tabular-nums sm:text-4xl ${low ? 'text-rose-300' : 'text-foreground'}`}
+        >
+          {clock(ms)}
+        </span>
+      )}
     </div>
   )
 }
@@ -122,6 +137,12 @@ export default function OnlinePage() {
   const [checking, setChecking] = useState(true)
   const [room, setRoom] = useState<Room>()
   const [minutes, setMinutes] = useState(10)
+  const [configuring, setConfiguring] = useState(false)
+  const [hostSide, setHostSide] = useState('random')
+  const [timedGame, setTimedGame] = useState(true)
+  const [discordMinutes, setDiscordMinutes] = useState(3)
+  const [confirmResign, setConfirmResign] = useState(false)
+  const [showReview, setShowReview] = useState(false)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [sendingMove, setSendingMove] = useState(false)
@@ -129,9 +150,21 @@ export default function OnlinePage() {
   const [now, setNow] = useState(Date.now)
   const clockOffset = useRef(0)
   const pending = useRef(false)
+  const admittedUser = useRef<string>()
   const flagged = useRef<number>()
   const activeRoom = room?.id === id ? room : undefined
   const pgn = activeRoom?.pgn ?? ''
+  const reviewGame = useMemo(
+    () => ({
+      pgn,
+      headers: {
+        White: activeRoom?.white_name ?? undefined,
+        Black: activeRoom?.black_name ?? undefined,
+        Result: activeRoom?.result ?? undefined,
+      },
+    }),
+    [pgn, activeRoom?.white_name, activeRoom?.black_name, activeRoom?.result],
+  )
   const chess = useMemo(() => {
     const game = new Chess()
     if (pgn) game.loadPgn(pgn)
@@ -148,7 +181,10 @@ export default function OnlinePage() {
       setRoom((current) =>
         current &&
         (current.white_id === session?.user.id ||
-          current.black_id === session?.user.id)
+          current.black_id === session?.user.id ||
+          (current.discord_instance &&
+            session?.user.id &&
+            admittedUser.current === session.user.id))
           ? current
           : undefined,
       )
@@ -223,13 +259,14 @@ export default function OnlinePage() {
   }, [id, user, online])
 
   const running = !!activeRoom?.turn_started_at && !activeRoom.result
+  const timed = activeRoom?.timed !== false
   useEffect(() => {
-    if (!running) return
+    if (!running || !timed) return
     const timer = window.setInterval(() => setNow(Date.now()), 250)
     return () => window.clearInterval(timer)
-  }, [running])
+  }, [running, timed])
 
-  async function joinDiscord() {
+  async function joinDiscord(mode: 'create' | 'join' | 'watch') {
     if (!cloud || pending.current || !navigator.onLine) return
     pending.current = true
     setBusy(true)
@@ -250,7 +287,13 @@ export default function OnlinePage() {
         now: number
         session: { access_token: string; refresh_token: string }
       }>('discord-chess-room', {
-        body: { code, instance: sdk.instanceId },
+        body: {
+          code,
+          instance: sdk.instanceId,
+          mode,
+          side: hostSide,
+          minutes: timedGame ? discordMinutes : null,
+        },
       })
       if (error || !data) {
         const payload =
@@ -272,9 +315,11 @@ export default function OnlinePage() {
       if (sessionError || !auth.user) throw new Error('session')
       clockOffset.current = data.now - Date.now()
       setNow(Date.now())
+      admittedUser.current = auth.user.id
       setUser(auth.user.id)
       setId(data.room.id)
       setRoom(data.room)
+      setConfiguring(false)
     } catch {
       setMessage(
         translate(
@@ -345,9 +390,11 @@ export default function OnlinePage() {
           : next,
       )
       setId(next.id)
-      const url = new URL(window.location.href)
-      url.searchParams.set('room', next.id)
-      window.history.replaceState(null, '', url)
+      if (!inDiscord) {
+        const url = new URL(window.location.href)
+        url.searchParams.set('room', next.id)
+        window.history.replaceState(null, '', url)
+      }
     } catch {
       setMessage(
         translate(
@@ -365,18 +412,29 @@ export default function OnlinePage() {
   const moves = useMemo(() => chess.history({ verbose: true }), [chess])
   const lastMove = moves.at(-1)
   const captures = useMemo(() => countCaptures(moves), [moves])
-  const side = activeRoom?.black_id === user ? 'b' : 'w'
-  const elapsed = running
-    ? Math.max(
-        0,
-        now + clockOffset.current - Date.parse(activeRoom!.turn_started_at!),
-      )
-    : 0
+  const seated =
+    !!user &&
+    !!activeRoom &&
+    [activeRoom.white_id, activeRoom.black_id].includes(user)
+  const side =
+    activeRoom?.black_id === user ||
+    (activeRoom?.white_id === user &&
+      !activeRoom?.black_id &&
+      activeRoom?.host_side === 'b')
+      ? 'b'
+      : 'w'
+  const elapsed =
+    running && timed
+      ? Math.max(
+          0,
+          now + clockOffset.current - Date.parse(activeRoom!.turn_started_at!),
+        )
+      : 0
   const white =
     (activeRoom?.white_ms ?? 0) - (chess.turn() === 'w' ? elapsed : 0)
   const black =
     (activeRoom?.black_ms ?? 0) - (chess.turn() === 'b' ? elapsed : 0)
-  const expired = running && (white <= 0 || black <= 0)
+  const expired = running && timed && (white <= 0 || black <= 0)
   const timeout = useRef<() => void>(() => {})
   useEffect(() => {
     timeout.current = () => void send('timeout')
@@ -384,6 +442,7 @@ export default function OnlinePage() {
   useEffect(() => {
     if (
       expired &&
+      seated &&
       online &&
       !busy &&
       activeRoom &&
@@ -392,9 +451,13 @@ export default function OnlinePage() {
       flagged.current = activeRoom.revision
       timeout.current()
     }
-  }, [activeRoom, busy, expired, online])
+  }, [activeRoom, busy, expired, online, seated])
 
   function review() {
+    if (activeRoom?.discord_instance) {
+      setShowReview(true)
+      return
+    }
     try {
       sessionStorage.setItem('chesslens.online-review', pgn)
       location.href = '?view=review&online=1'
@@ -459,20 +522,95 @@ export default function OnlinePage() {
             <h2>{translate('เล่นกับเพื่อน', 'Play a friend')}</h2>
             <p>
               {translate(
-                'ให้เพื่อนเข้าร่วมกิจกรรมเดียวกัน แล้วกดเข้ากระดานทั้งสองคน',
-                'Join the same Discord Activity, then both take a seat.',
+                'สร้างเกม ชวนเพื่อนเข้าร่วมกิจกรรมเดียวกัน หรือเข้าชมเกมที่กำลังเล่น',
+                'Create a game, join a friend in this Activity, or watch the match.',
               )}
             </p>
-            <button
-              className="activity-join"
-              disabled={busy || !online}
-              onClick={() => void joinDiscord()}
-            >
-              {busy
-                ? translate('กำลังเข้ากระดาน…', 'Joining…')
-                : translate('เข้ากระดาน', 'Take a seat')}
-              {!busy && <span aria-hidden="true">↗</span>}
-            </button>
+            {configuring ? (
+              <form
+                className="space-y-3"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void joinDiscord('create')
+                }}
+              >
+                <label className="flex items-center gap-2">
+                  {translate('ฝั่งของคุณ', 'Your side')}
+                  <select
+                    className="control"
+                    value={hostSide}
+                    onChange={(event) => setHostSide(event.target.value)}
+                  >
+                    <option value="random">{translate('สุ่ม', 'Random')}</option>
+                    <option value="w">{translate('ขาว', 'White')}</option>
+                    <option value="b">{translate('ดำ', 'Black')}</option>
+                  </select>
+                </label>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={timedGame}
+                    onChange={(event) => setTimedGame(event.target.checked)}
+                  />
+                  {translate('จับเวลา', 'Use a clock')}
+                </label>
+                {timedGame && (
+                  <label className="flex items-center gap-2">
+                    {translate('เวลาต่อฝ่าย', 'Time per side')}
+                    <select
+                      className="control"
+                      value={discordMinutes}
+                      onChange={(event) =>
+                        setDiscordMinutes(Number(event.target.value))
+                      }
+                    >
+                      {[1, 3, 5].map((n) => (
+                        <option key={n} value={n}>
+                          {n} {translate('นาที', 'min')}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <button className="activity-join" disabled={busy || !online}>
+                    {translate('สร้างเกม', 'Create game')}
+                  </button>
+                  <button
+                    className="control"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setConfiguring(false)}
+                  >
+                    {translate('กลับ', 'Back')}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  className="activity-join"
+                  disabled={busy || !online}
+                  onClick={() => setConfiguring(true)}
+                >
+                  {translate('สร้างเกม', 'Create game')}
+                </button>
+                <button
+                  className="control"
+                  disabled={busy || !online}
+                  onClick={() => void joinDiscord('join')}
+                >
+                  {translate('เข้าร่วมเกม', 'Join game')}
+                </button>
+                <button
+                  className="control"
+                  disabled={busy || !online}
+                  onClick={() => void joinDiscord('watch')}
+                >
+                  {translate('เข้าชม', 'Watch')}
+                </button>
+              </div>
+            )}
           </div>
           <div className="activity-preview" aria-hidden="true">
             <div className="activity-preview-board">
@@ -563,6 +701,18 @@ export default function OnlinePage() {
             </form>
           )}
         </div>
+      ) : showReview && activeRoom.discord_instance ? (
+        <Suspense
+          fallback={
+            <p role="status">{translate('กำลังเปิดรีวิว…', 'Opening review…')}</p>
+          }
+        >
+          <DiscordReview
+            roomId={activeRoom.id}
+            game={reviewGame}
+            onBack={() => setShowReview(false)}
+          />
+        </Suspense>
       ) : (
         <div
           className={
@@ -580,15 +730,25 @@ export default function OnlinePage() {
                 color="w"
                 ms={white}
                 active={running && chess.turn() === 'w'}
-                yours={side === 'w'}
-                name={activeRoom.white_name}
+                yours={seated && side === 'w'}
+                name={
+                  !activeRoom.black_id && activeRoom.host_side === 'b'
+                    ? null
+                    : activeRoom.white_name
+                }
+                timed={timed}
               />
               <MatchClock
                 color="b"
                 ms={black}
                 active={running && chess.turn() === 'b'}
-                yours={side === 'b'}
-                name={activeRoom.black_name}
+                yours={seated && side === 'b'}
+                name={
+                  !activeRoom.black_id && activeRoom.host_side === 'b'
+                    ? activeRoom.white_name
+                    : activeRoom.black_name
+                }
+                timed={timed}
               />
             </div>
             <div className={inDiscord ? 'activity-board' : 'panel'}>
@@ -599,6 +759,7 @@ export default function OnlinePage() {
                 lastMove={lastMove}
                 canMove={
                   online &&
+                  seated &&
                   running &&
                   !expired &&
                   !busy &&
@@ -614,10 +775,19 @@ export default function OnlinePage() {
           <section className="panel space-y-3">
             <CapturedPieces captures={captures} />
             <h2 className="font-semibold">
-              {translate('ห้องส่วนตัว · คุณเล่นฝ่าย', 'Private room · Playing as ')}
-              {side === 'w'
-                ? translate('ขาว', 'White')
-                : translate('ดำ', 'Black')}
+              {!seated ? (
+                translate('กำลังชมเกม', 'Spectating')
+              ) : (
+                <>
+                  {translate(
+                    'ห้องส่วนตัว · คุณเล่นฝ่าย',
+                    'Private room · Playing as ',
+                  )}
+                  {side === 'w'
+                    ? translate('ขาว', 'White')
+                    : translate('ดำ', 'Black')}
+                </>
+              )}
             </h2>
             <p
               role="status"
@@ -637,9 +807,11 @@ export default function OnlinePage() {
                           'รอยืนยันผลหมดเวลา',
                           'Waiting for timeout confirmation',
                         )
-                      : chess.turn() === side
-                        ? translate('ตาของคุณ', 'Your turn')
-                        : translate('รอคู่แข่งเดิน', 'Opponent’s turn')}
+                      : !seated
+                        ? translate('กำลังเล่น', 'In play')
+                        : chess.turn() === side
+                          ? translate('ตาของคุณ', 'Your turn')
+                          : translate('รอคู่แข่งเดิน', 'Opponent’s turn')}
             </p>
             {lastMove && (
               <p className="text-sm text-secondary">
@@ -653,6 +825,8 @@ export default function OnlinePage() {
               </p>
             )}
             {running &&
+              timed &&
+              seated &&
               !expired &&
               (side === 'w' ? white : black) <= 30_000 && (
                 <p
@@ -668,8 +842,8 @@ export default function OnlinePage() {
             {!activeRoom.black_id && activeRoom.discord_instance && (
               <p className="text-sm text-secondary">
                 {translate(
-                  'ให้เพื่อนเข้าร่วมกิจกรรมนี้แล้วกดเล่นกับเพื่อนใน Discord',
-                  'Ask your friend to join this Activity and click Play a friend in Discord.',
+                  'ให้เพื่อนเข้ากิจกรรมนี้แล้วกดเข้าร่วมเกม',
+                  'Ask your friend to open this Activity and click Join game.',
                 )}
               </p>
             )}
@@ -738,16 +912,35 @@ export default function OnlinePage() {
             )}
             {activeRoom.result ? (
               <div className="flex flex-wrap gap-2">
-                <MatchResult
-                  key={activeRoom.id}
-                  result={activeRoom.result}
-                  reason={
-                    reasons[activeRoom.reason ?? ''] ??
-                    translate('จบเกม', 'Game over')
-                  }
-                  side={side}
-                  onReview={lastMove ? review : undefined}
-                />
+                {seated && (
+                  <MatchResult
+                    key={activeRoom.id}
+                    result={activeRoom.result}
+                    reason={
+                      reasons[activeRoom.reason ?? ''] ??
+                      translate('จบเกม', 'Game over')
+                    }
+                    side={side}
+                    onReview={lastMove ? review : undefined}
+                  />
+                )}
+                {activeRoom.discord_instance && lastMove && (
+                  <button className="activity-join" onClick={review}>
+                    {translate('รีวิวเกมนี้', 'Review this game')}
+                  </button>
+                )}
+                {activeRoom.discord_instance && (
+                  <button
+                    className="control"
+                    onClick={() => {
+                      setId('')
+                      setRoom(undefined)
+                      setConfiguring(true)
+                    }}
+                  >
+                    {translate('สร้างเกมใหม่', 'Create a new game')}
+                  </button>
+                )}
                 {!activeRoom.discord_instance && (
                   <a href="?view=online" className="control">
                     {translate('สร้างห้องใหม่', 'Create a new room')}
@@ -755,22 +948,39 @@ export default function OnlinePage() {
                 )}
               </div>
             ) : (
-              running && (
+              running &&
+              seated &&
+              (confirmResign ? (
+                <div className="space-y-2">
+                  <p>{translate('ยืนยันยอมแพ้เกมนี้?', 'Resign this game?')}</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      className="control"
+                      disabled={busy || !online}
+                      onClick={() => {
+                        setConfirmResign(false)
+                        void send('resign')
+                      }}
+                    >
+                      {translate('ยืนยันยอมแพ้', 'Confirm resignation')}
+                    </button>
+                    <button
+                      className="control"
+                      onClick={() => setConfirmResign(false)}
+                    >
+                      {translate('ยกเลิก', 'Cancel')}
+                    </button>
+                  </div>
+                </div>
+              ) : (
                 <button
                   className="control"
                   disabled={busy || !online}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        translate('ยืนยันยอมแพ้เกมนี้?', 'Resign this game?'),
-                      )
-                    )
-                      void send('resign')
-                  }}
+                  onClick={() => setConfirmResign(true)}
                 >
                   {translate('ยอมแพ้', 'Resign')}
                 </button>
-              )
+              ))
             )}
           </section>
         </div>

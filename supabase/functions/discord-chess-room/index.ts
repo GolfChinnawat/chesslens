@@ -6,10 +6,15 @@ const origin = `https://${appId}.discordsays.com`
 const discord = 'https://discord.com/api/v10'
 const url = Deno.env.get('SUPABASE_URL')!
 const options = { auth: { persistSession: false, autoRefreshToken: false } }
-const db = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, options)
+const db = createClient(
+  url,
+  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  options,
+)
 const headers = {
   'Access-Control-Allow-Origin': origin,
-  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
+  'Access-Control-Allow-Headers':
+    'authorization, apikey, content-type, x-client-info',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Content-Type': 'application/json',
   'Cache-Control': 'no-store',
@@ -20,12 +25,17 @@ const respond = (body: unknown, status = 200) =>
 async function accountCredentials(discordId: string, identityKey: string) {
   const encoder = new TextEncoder()
   const key = await crypto.subtle.importKey(
-    'raw', encoder.encode(identityKey), { name: 'HMAC', hash: 'SHA-256' },
-    false, ['sign'],
+    'raw',
+    encoder.encode(identityKey),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
   )
   async function derive(purpose: string) {
     const signature = await crypto.subtle.sign(
-      'HMAC', key, encoder.encode(purpose + ':' + discordId),
+      'HMAC',
+      key,
+      encoder.encode(purpose + ':' + discordId),
     )
     return Array.from(new Uint8Array(signature), (byte) =>
       byte.toString(16).padStart(2, '0'),
@@ -38,20 +48,34 @@ async function accountCredentials(discordId: string, identityKey: string) {
 }
 
 Deno.serve(async (request: Request) => {
-  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
+  if (request.method === 'OPTIONS')
+    return new Response(null, { status: 204, headers })
   if (request.method !== 'POST') return respond({ error: 'method' }, 405)
   const secret = Deno.env.get('DISCORD_CLIENT_SECRET')
   const bot = Deno.env.get('DISCORD_BOT_TOKEN')
   const identityKey = Deno.env.get('DISCORD_IDENTITY_KEY')
-  if (!secret || !bot || !identityKey) return respond({ error: 'unavailable' }, 503)
+  if (!secret || !bot || !identityKey)
+    return respond({ error: 'unavailable' }, 503)
   try {
     const raw = await request.text()
     if (raw.length > 1024) return respond({ error: 'invalid_request' }, 400)
-    const { code, instance } = JSON.parse(raw)
+    const {
+      code,
+      instance,
+      mode = 'auto',
+      side = 'w',
+      minutes = 10,
+    } = JSON.parse(raw)
     if (
-      typeof code !== 'string' || !/^[A-Za-z0-9_-]{10,128}$/.test(code) ||
-      typeof instance !== 'string' || !/^[A-Za-z0-9_-]{1,180}$/.test(instance)
-    ) return respond({ error: 'invalid_request' }, 400)
+      typeof code !== 'string' ||
+      !/^[A-Za-z0-9_-]{10,128}$/.test(code) ||
+      typeof instance !== 'string' ||
+      !/^[A-Za-z0-9_-]{1,180}$/.test(instance) ||
+      !['auto', 'create', 'join', 'watch'].includes(mode) ||
+      !['w', 'b', 'random'].includes(side) ||
+      (mode === 'create' && minutes !== null && ![1, 3, 5].includes(minutes))
+    )
+      return respond({ error: 'invalid_request' }, 400)
 
     const tokenResponse = await fetch(discord + '/oauth2/token', {
       method: 'POST',
@@ -64,7 +88,8 @@ Deno.serve(async (request: Request) => {
     })
     if (!tokenResponse.ok) return respond({ error: 'sign_in' }, 401)
     const { access_token: accessToken } = await tokenResponse.json()
-    if (typeof accessToken !== 'string') return respond({ error: 'sign_in' }, 401)
+    if (typeof accessToken !== 'string')
+      return respond({ error: 'sign_in' }, 401)
 
     const [profileResponse, instanceResponse] = await Promise.all([
       fetch(discord + '/users/@me', {
@@ -75,20 +100,31 @@ Deno.serve(async (request: Request) => {
       }),
     ])
     if (!profileResponse.ok) return respond({ error: 'sign_in' }, 401)
-    if (!instanceResponse.ok) return respond({ error: 'activity_unavailable' }, 403)
+    if (!instanceResponse.ok)
+      return respond({ error: 'activity_unavailable' }, 403)
     const [profile, activity] = await Promise.all([
-      profileResponse.json(), instanceResponse.json(),
+      profileResponse.json(),
+      instanceResponse.json(),
     ])
     if (
-      typeof profile.id !== 'string' || !/^\d{17,20}$/.test(profile.id) ||
-      activity.application_id !== appId || activity.instance_id !== instance ||
-      !Array.isArray(activity.users) || !activity.users.includes(profile.id)
-    ) return respond({ error: 'activity_unavailable' }, 403)
+      typeof profile.id !== 'string' ||
+      !/^\d{17,20}$/.test(profile.id) ||
+      activity.application_id !== appId ||
+      activity.instance_id !== instance ||
+      !Array.isArray(activity.users) ||
+      !activity.users.includes(profile.id)
+    )
+      return respond({ error: 'activity_unavailable' }, 403)
 
     const name = profile.global_name || profile.username
-    if (typeof name !== 'string' || !name.trim()) return respond({ error: 'sign_in' }, 401)
+    if (typeof name !== 'string' || !name.trim())
+      return respond({ error: 'sign_in' }, 401)
     const credentials = await accountCredentials(profile.id, identityKey)
-    const auth = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, options).auth
+    const auth = createClient(
+      url,
+      Deno.env.get('SUPABASE_ANON_KEY')!,
+      options,
+    ).auth
     let login = await auth.signInWithPassword(credentials)
     if (!login.data.session) {
       await db.auth.admin.createUser({
@@ -102,17 +138,31 @@ Deno.serve(async (request: Request) => {
     if (!session || user?.app_metadata.chesslens_discord_id !== profile.id)
       return respond({ error: 'unavailable' }, 503)
 
-    const { data: room, error } = await db.rpc('join_discord_chess_room', {
+    const { data: room, error } = await db.rpc('enter_discord_chess_room', {
       p_instance: instance,
       p_user: user.id,
       p_name: name,
+      p_mode: mode,
+      p_side:
+        side === 'random'
+          ? crypto.getRandomValues(new Uint8Array(1))[0] % 2
+            ? 'w'
+            : 'b'
+          : side,
+      p_minutes: mode === 'auto' ? 10 : mode === 'create' ? minutes : null,
     })
     if (error) throw error
-    if (!room?.id) return respond({ error: 'room_full' }, 409)
+    if (!room?.id)
+      return mode === 'create'
+        ? respond({ error: 'discord_game_exists' }, 409)
+        : respond({ error: 'no_discord_game' }, 404)
     return respond({
       room,
       now: Date.now(),
-      session: { access_token: session.access_token, refresh_token: session.refresh_token },
+      session: {
+        access_token: session.access_token,
+        refresh_token: session.refresh_token,
+      },
     })
   } catch {
     return respond({ error: 'unavailable' }, 500)

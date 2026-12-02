@@ -8,7 +8,7 @@ let positions: Map<string, Opening> | undefined
 export function findOpening(fen: string): Opening | undefined {
   if (!positions) {
     positions = new Map()
-    for (const row of source.trim().split('\n')) {
+    for (const row of source.trim().split(/\r?\n/)) {
       const [eco, name, san] = row.split('\t')
       const game = new Chess(DEFAULT_POSITION)
       for (const move of san.split(' ')) {
