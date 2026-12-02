@@ -4,7 +4,12 @@ import { z } from 'zod'
 import { classifyReview } from '../analysis/classify'
 import type { GameReview } from '../types/review'
 
-const url = import.meta.env.VITE_SUPABASE_URL
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
+const url =
+  supabaseUrl &&
+  (location.hostname.endsWith('.discordsays.com')
+    ? new URL('/chesslens-api', location.origin).href
+    : supabaseUrl)
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 export const cloud =
   url && typeof key === 'string' && key.startsWith('sb_publishable_')
