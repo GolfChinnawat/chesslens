@@ -276,6 +276,43 @@ it('isolates live room reads, rejects client writes and admits a single join', a
     })
     await db.exec('reset role; set role authenticated')
     expect((await spectators()).rows).toEqual([])
+    await db.exec('reset role')
+    await db.exec(
+      readFileSync(
+        new URL(
+          '../supabase/migrations/20261202150000_discord_park_boards.sql',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    )
+    await db.exec('set role service_role')
+    const visit = (
+      user: string,
+      mode: string,
+      target: string | null,
+      instance = 'i-park',
+    ) =>
+      db.query<Room>(
+        "select * from public.visit_discord_chess_room($1, $2, 'Creator', $3, 'w', 3, $4)",
+        [instance, user, mode, target],
+      )
+    const board = (await visit(white, 'create', null)).rows[0]
+    const otherBoard = (await visit(black, 'create', null)).rows[0]
+    expect(otherBoard.id).not.toBe(board.id)
+    expect((await visit(white, 'create', null)).rows[0].id).toBe(board.id)
+    expect(
+      (await visit(outsider, 'watch', board.id, 'i-other-park')).rows[0].id,
+    ).toBeNull()
+    expect((await visit(outsider, 'watch', board.id)).rows[0]).toMatchObject({
+      id: board.id,
+      creator_name: 'Creator',
+      black_id: null,
+    })
+    expect((await visit(outsider, 'join', board.id)).rows[0]).toMatchObject({
+      id: board.id,
+      black_id: outsider,
+    })
   } finally {
     await db.close()
   }
