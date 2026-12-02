@@ -31,6 +31,8 @@ type Room = {
   reason: string | null
 }
 
+type Spectator = { user_id: string; display_name: string }
+
 const errors: Record<string, string> = {
   discord_game_exists: translate(
     'มีกระดานที่เปิดอยู่แล้ว ให้กดเข้าร่วมหรือเข้าชม',
@@ -136,6 +138,10 @@ export default function OnlinePage() {
   const [user, setUser] = useState<string>()
   const [checking, setChecking] = useState(true)
   const [room, setRoom] = useState<Room>()
+  const [audience, setAudience] = useState<{
+    roomId: string
+    names: Spectator[]
+  }>()
   const [minutes, setMinutes] = useState(10)
   const [configuring, setConfiguring] = useState(false)
   const [hostSide, setHostSide] = useState('random')
@@ -153,6 +159,11 @@ export default function OnlinePage() {
   const admittedUser = useRef<string>()
   const flagged = useRef<number>()
   const activeRoom = room?.id === id ? room : undefined
+  const discordRoomId =
+    inDiscord && activeRoom?.discord_instance ? activeRoom.id : undefined
+  const blackId = activeRoom?.black_id
+  const spectators =
+    audience?.roomId === discordRoomId ? (audience?.names ?? []) : []
   const pgn = activeRoom?.pgn ?? ''
   const reviewGame = useMemo(
     () => ({
@@ -266,6 +277,26 @@ export default function OnlinePage() {
     return () => window.clearInterval(timer)
   }, [running, timed])
 
+  useEffect(() => {
+    if (!cloud || !discordRoomId || !online || !user) return
+    const client = cloud
+    const controller = new AbortController()
+    async function refreshSpectators() {
+      const { data } = await client
+        .rpc('discord_room_spectators', { p_room: discordRoomId })
+        .abortSignal(controller.signal)
+      if (!controller.signal.aborted && Array.isArray(data)) {
+        setAudience({ roomId: discordRoomId!, names: data as Spectator[] })
+      }
+    }
+    void refreshSpectators()
+    const timer = window.setInterval(() => void refreshSpectators(), 10_000)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+    }
+  }, [blackId, discordRoomId, online, user])
+
   async function joinDiscord(mode: 'create' | 'join' | 'watch') {
     if (!cloud || pending.current || !navigator.onLine) return
     pending.current = true
@@ -320,6 +351,18 @@ export default function OnlinePage() {
       setId(data.room.id)
       setRoom(data.room)
       setConfiguring(false)
+      if (
+        mode === 'join' &&
+        !data.room.result &&
+        ![data.room.white_id, data.room.black_id].includes(auth.user.id)
+      ) {
+        setMessage(
+          translate(
+            'ที่นั่งเต็มแล้ว คุณยังชมเกมได้',
+            'Both seats are taken. You can still watch the game.',
+          ),
+        )
+      }
     } catch {
       setMessage(
         translate(
@@ -774,6 +817,41 @@ export default function OnlinePage() {
           </section>
           <section className="panel space-y-3">
             <CapturedPieces captures={captures} />
+            {discordRoomId && (
+              <section
+                aria-label={translate('ผู้ชม', 'Spectators')}
+                className="space-y-2"
+              >
+                <h2 className="font-semibold">
+                  {translate('ผู้ชม', 'Spectators')} · {spectators.length}
+                </h2>
+                {spectators.length > 0 ? (
+                  <ul className="flex flex-wrap gap-2">
+                    {spectators.map(({ user_id, display_name }) => (
+                      <li
+                        key={user_id}
+                        className="rounded-md bg-raised px-2 py-1 text-sm break-all"
+                      >
+                        {display_name}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-secondary">
+                    {translate('ยังไม่มีผู้ชม', 'No spectators yet')}
+                  </p>
+                )}
+                {!seated && !activeRoom.black_id && !activeRoom.result && (
+                  <button
+                    className="activity-join"
+                    disabled={busy || !online}
+                    onClick={() => void joinDiscord('join')}
+                  >
+                    {translate('เปลี่ยนเป็นผู้เล่น', 'Switch to player')}
+                  </button>
+                )}
+              </section>
+            )}
             <h2 className="font-semibold">
               {!seated ? (
                 translate('กำลังชมเกม', 'Spectating')
