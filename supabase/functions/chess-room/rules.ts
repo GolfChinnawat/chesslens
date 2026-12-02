@@ -8,6 +8,7 @@ export type Room = {
   turn_started_at: string | null
   white_ms: number
   black_ms: number
+  timed?: boolean
   pgn: string
   result: string | null
   reason: string | null
@@ -43,10 +44,13 @@ export function roomChange(
   if (room.pgn) game.loadPgn(room.pgn)
   const turn = game.turn()
   const clock = turn === 'w' ? 'white_ms' : 'black_ms'
-  const left = Math.max(
-    0,
-    room[clock] - Math.max(0, now - Date.parse(room.turn_started_at)),
-  )
+  const timed = room.timed !== false
+  const left = timed
+    ? Math.max(
+        0,
+        room[clock] - Math.max(0, now - Date.parse(room.turn_started_at)),
+      )
+    : room[clock]
   const win = (color: 'w' | 'b') => (color === 'w' ? '1-0' : '0-1')
   const other = (color: 'w' | 'b') => (color === 'w' ? 'b' : 'w')
 
@@ -62,7 +66,7 @@ export function roomChange(
   }
 
   // Flag fall takes precedence over a move or resignation arriving after the deadline.
-  if (!left) return finish(win(other(turn)), 'timeout')
+  if (timed && !left) return finish(win(other(turn)), 'timeout')
   if (action === 'timeout') return {}
   if (action === 'resign') return finish(win(other(side)), 'resign')
   if (action !== 'move') throw new RoomError('invalid_action')
