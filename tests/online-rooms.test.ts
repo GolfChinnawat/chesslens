@@ -239,6 +239,80 @@ it('isolates live room reads, rejects client writes and admits a single join', a
         )
       ).rows,
     ).toEqual([{ payload }])
+    await db.exec('reset role')
+    await db.exec(
+      readFileSync(
+        new URL(
+          '../supabase/migrations/20261202140000_discord_spectator_presence.sql',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    )
+    await db.exec('set role service_role')
+    const newRoom = (await enter(white, 'create')).rows[0]
+    expect((await enter(black, 'watch')).rows[0]).toMatchObject({
+      id: newRoom.id,
+      black_id: null,
+    })
+    const spectators = () =>
+      db.query('select * from discord_room_spectators($1)', [newRoom.id])
+    await db.exec('reset role; set role authenticated')
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [
+      outsider,
+    ])
+    expect((await spectators()).rows).toEqual([])
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [
+      white,
+    ])
+    expect((await spectators()).rows).toEqual([
+      { user_id: black, display_name: 'Discord name' },
+    ])
+    await db.exec('reset role; set role service_role')
+    expect((await enter(black, 'join')).rows[0]).toMatchObject({
+      id: newRoom.id,
+      white_id: black,
+      black_id: white,
+    })
+    await db.exec('reset role; set role authenticated')
+    expect((await spectators()).rows).toEqual([])
+    await db.exec('reset role')
+    await db.exec(
+      readFileSync(
+        new URL(
+          '../supabase/migrations/20261202150000_discord_park_boards.sql',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    )
+    await db.exec('set role service_role')
+    const visit = (
+      user: string,
+      mode: string,
+      target: string | null,
+      instance = 'i-park',
+    ) =>
+      db.query<Room>(
+        "select * from public.visit_discord_chess_room($1, $2, 'Creator', $3, 'w', 3, $4)",
+        [instance, user, mode, target],
+      )
+    const board = (await visit(white, 'create', null)).rows[0]
+    const otherBoard = (await visit(black, 'create', null)).rows[0]
+    expect(otherBoard.id).not.toBe(board.id)
+    expect((await visit(white, 'create', null)).rows[0].id).toBe(board.id)
+    expect(
+      (await visit(outsider, 'watch', board.id, 'i-other-park')).rows[0].id,
+    ).toBeNull()
+    expect((await visit(outsider, 'watch', board.id)).rows[0]).toMatchObject({
+      id: board.id,
+      creator_name: 'Creator',
+      black_id: null,
+    })
+    expect((await visit(outsider, 'join', board.id)).rows[0]).toMatchObject({
+      id: board.id,
+      black_id: outsider,
+    })
   } finally {
     await db.close()
   }

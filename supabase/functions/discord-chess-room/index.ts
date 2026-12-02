@@ -65,13 +65,18 @@ Deno.serve(async (request: Request) => {
       mode = 'auto',
       side = 'w',
       minutes = 10,
+      room: roomId,
     } = JSON.parse(raw)
     if (
       typeof code !== 'string' ||
       !/^[A-Za-z0-9_-]{10,128}$/.test(code) ||
       typeof instance !== 'string' ||
       !/^[A-Za-z0-9_-]{1,180}$/.test(instance) ||
-      !['auto', 'create', 'join', 'watch'].includes(mode) ||
+      !['auto', 'create', 'join', 'watch', 'park'].includes(mode) ||
+      (roomId !== undefined &&
+        (!['join', 'watch'].includes(mode) ||
+          typeof roomId !== 'string' ||
+          !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(roomId))) ||
       !['w', 'b', 'random'].includes(side) ||
       (mode === 'create' &&
         minutes !== null &&
@@ -118,6 +123,24 @@ Deno.serve(async (request: Request) => {
     )
       return respond({ error: 'activity_unavailable' }, 403)
 
+    if (mode === 'park') {
+      const { data, error } = await db
+        .from('online_rooms')
+        .select('id, creator_name, black_id, result')
+        .eq('discord_instance', instance)
+        .order('result', { ascending: true, nullsFirst: true })
+        .order('updated_at', { ascending: false })
+        .limit(30)
+      if (error) throw error
+      return respond({
+        boards: data.map(({ id, creator_name, black_id, result }) => ({
+          id,
+          creatorName: creator_name,
+          status: result ? 'finished' : black_id ? 'playing' : 'open',
+        })),
+      })
+    }
+
     const name = profile.global_name || profile.username
     if (typeof name !== 'string' || !name.trim())
       return respond({ error: 'sign_in' }, 401)
@@ -140,7 +163,7 @@ Deno.serve(async (request: Request) => {
     if (!session || user?.app_metadata.chesslens_discord_id !== profile.id)
       return respond({ error: 'unavailable' }, 503)
 
-    const { data: room, error } = await db.rpc('enter_discord_chess_room', {
+    const { data: room, error } = await db.rpc('visit_discord_chess_room', {
       p_instance: instance,
       p_user: user.id,
       p_name: name,
@@ -152,6 +175,7 @@ Deno.serve(async (request: Request) => {
             : 'b'
           : side,
       p_minutes: mode === 'auto' ? 10 : mode === 'create' ? minutes : null,
+      p_room: roomId ?? null,
     })
     if (error) throw error
     if (!room?.id)

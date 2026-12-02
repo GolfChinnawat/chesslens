@@ -31,6 +31,13 @@ type Room = {
   reason: string | null
 }
 
+type Spectator = { user_id: string; display_name: string }
+type ParkBoard = {
+  id: string
+  creatorName: string | null
+  status: 'open' | 'playing' | 'finished'
+}
+
 const errors: Record<string, string> = {
   discord_game_exists: translate(
     'มีกระดานที่เปิดอยู่แล้ว ให้กดเข้าร่วมหรือเข้าชม',
@@ -136,8 +143,14 @@ export default function OnlinePage() {
   const [user, setUser] = useState<string>()
   const [checking, setChecking] = useState(true)
   const [room, setRoom] = useState<Room>()
+  const [audience, setAudience] = useState<{
+    roomId: string
+    names: Spectator[]
+  }>()
   const [minutes, setMinutes] = useState(10)
   const [configuring, setConfiguring] = useState(false)
+  const [parkOpen, setParkOpen] = useState(false)
+  const [parkBoards, setParkBoards] = useState<ParkBoard[]>()
   const [hostSide, setHostSide] = useState('random')
   const [timedGame, setTimedGame] = useState(true)
   const [discordMinutes, setDiscordMinutes] = useState(3)
@@ -153,6 +166,11 @@ export default function OnlinePage() {
   const admittedUser = useRef<string>()
   const flagged = useRef<number>()
   const activeRoom = room?.id === id ? room : undefined
+  const discordRoomId =
+    inDiscord && activeRoom?.discord_instance ? activeRoom.id : undefined
+  const blackId = activeRoom?.black_id
+  const spectators =
+    audience?.roomId === discordRoomId ? (audience?.names ?? []) : []
   const pgn = activeRoom?.pgn ?? ''
   const reviewGame = useMemo(
     () => ({
@@ -266,7 +284,30 @@ export default function OnlinePage() {
     return () => window.clearInterval(timer)
   }, [running, timed])
 
-  async function joinDiscord(mode: 'create' | 'join' | 'watch') {
+  useEffect(() => {
+    if (!cloud || !discordRoomId || !online || !user || parkOpen) return
+    const client = cloud
+    const controller = new AbortController()
+    async function refreshSpectators() {
+      const { data } = await client
+        .rpc('discord_room_spectators', { p_room: discordRoomId })
+        .abortSignal(controller.signal)
+      if (!controller.signal.aborted && Array.isArray(data)) {
+        setAudience({ roomId: discordRoomId!, names: data as Spectator[] })
+      }
+    }
+    void refreshSpectators()
+    const timer = window.setInterval(() => void refreshSpectators(), 10_000)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+    }
+  }, [blackId, discordRoomId, online, parkOpen, user])
+
+  async function joinDiscord(
+    mode: 'create' | 'join' | 'watch' | 'park',
+    roomId?: string,
+  ) {
     if (!cloud || pending.current || !navigator.onLine) return
     pending.current = true
     setBusy(true)
@@ -283,14 +324,16 @@ export default function OnlinePage() {
         scope: ['identify'],
       })
       const { data, error } = await cloud.functions.invoke<{
-        room: Room
-        now: number
-        session: { access_token: string; refresh_token: string }
+        room?: Room
+        now?: number
+        session?: { access_token: string; refresh_token: string }
+        boards?: ParkBoard[]
       }>('discord-chess-room', {
         body: {
           code,
           instance: sdk.instanceId,
           mode,
+          room: roomId,
           side: hostSide,
           minutes: timedGame ? discordMinutes : null,
         },
@@ -309,6 +352,13 @@ export default function OnlinePage() {
         )
         return
       }
+      if (mode === 'park') {
+        if (!data.boards) throw new Error('missing boards')
+        setParkBoards(data.boards)
+        return
+      }
+      if (!data.room || !data.session || data.now === undefined)
+        throw new Error('missing room')
       const { data: auth, error: sessionError } = await cloud.auth.setSession(
         data.session,
       )
@@ -320,6 +370,20 @@ export default function OnlinePage() {
       setId(data.room.id)
       setRoom(data.room)
       setConfiguring(false)
+      setParkOpen(false)
+      setShowReview(false)
+      if (
+        mode === 'join' &&
+        !data.room.result &&
+        ![data.room.white_id, data.room.black_id].includes(auth.user.id)
+      ) {
+        setMessage(
+          translate(
+            'ที่นั่งเต็มแล้ว คุณยังชมเกมได้',
+            'Both seats are taken. You can still watch the game.',
+          ),
+        )
+      }
     } catch {
       setMessage(
         translate(
@@ -331,6 +395,11 @@ export default function OnlinePage() {
       setBusy(false)
       pending.current = false
     }
+  }
+
+  function openPark() {
+    setParkOpen(true)
+    void joinDiscord('park')
   }
 
   async function send(action: string, move?: string) {
@@ -500,6 +569,15 @@ export default function OnlinePage() {
                 : translate('รอเพื่อน', 'Waiting for a friend')}
           </span>
         )}
+        {inDiscord && activeRoom && !parkOpen && (
+          <button
+            className="control"
+            disabled={busy || !online}
+            onClick={openPark}
+          >
+            {translate('รายการกระดาน', 'Park View')}
+          </button>
+        )}
       </header>
       {!online && (
         <p role="status" className="panel">
@@ -516,6 +594,69 @@ export default function OnlinePage() {
       )}
       {checking ? (
         <p role="status">{translate('กำลังตรวจบัญชี…', 'Checking account…')}</p>
+      ) : parkOpen ? (
+        <section className="panel space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xl font-semibold">
+              {translate('รายการกระดาน', 'Park View')}
+            </h2>
+            <div className="flex gap-2">
+              <button
+                className="control"
+                disabled={busy || !online}
+                onClick={() => void joinDiscord('park')}
+              >
+                {translate('รีเฟรช', 'Refresh')}
+              </button>
+              <button
+                className="control"
+                disabled={busy}
+                onClick={() => setParkOpen(false)}
+              >
+                {translate('กลับ', 'Back')}
+              </button>
+            </div>
+          </div>
+          {busy && (
+            <p role="status">
+              {translate('กำลังโหลดกระดาน…', 'Loading boards…')}
+            </p>
+          )}
+          {parkBoards?.length === 0 && !busy && (
+            <p>
+              {translate(
+                'ยังไม่มีกระดานในกิจกรรมนี้',
+                'There are no boards in this Activity yet.',
+              )}
+            </p>
+          )}
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {parkBoards?.map((board) => (
+              <li
+                key={board.id}
+                className="rounded-lg border border-line bg-raised p-3"
+              >
+                <h3 className="font-semibold break-all">
+                  {board.creatorName ?? 'ChessLens'}
+                </h3>
+                <p className="mb-2 text-sm text-secondary">
+                  {board.status === 'open'
+                    ? translate('มีที่ว่าง', 'Open seat')
+                    : board.status === 'playing'
+                      ? translate('กำลังเล่น', 'In play')
+                      : translate('จบเกมแล้ว', 'Finished')}
+                </p>
+                <button
+                  className="control"
+                  disabled={busy || !online}
+                  onClick={() => void joinDiscord('watch', board.id)}
+                >
+                  {translate('เข้าชมกระดาน', 'Watch board')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : inDiscord && !activeRoom ? (
         <section className="activity-lobby">
           <div className="activity-lobby-copy">
@@ -598,16 +739,9 @@ export default function OnlinePage() {
                 <button
                   className="control"
                   disabled={busy || !online}
-                  onClick={() => void joinDiscord('join')}
+                  onClick={openPark}
                 >
-                  {translate('เข้าร่วมเกม', 'Join game')}
-                </button>
-                <button
-                  className="control"
-                  disabled={busy || !online}
-                  onClick={() => void joinDiscord('watch')}
-                >
-                  {translate('เข้าชม', 'Watch')}
+                  {translate('รายการกระดาน', 'Park View')}
                 </button>
               </div>
             )}
@@ -774,6 +908,41 @@ export default function OnlinePage() {
           </section>
           <section className="panel space-y-3">
             <CapturedPieces captures={captures} />
+            {discordRoomId && (
+              <section
+                aria-label={translate('ผู้ชม', 'Spectators')}
+                className="space-y-2"
+              >
+                <h2 className="font-semibold">
+                  {translate('ผู้ชม', 'Spectators')} · {spectators.length}
+                </h2>
+                {spectators.length > 0 ? (
+                  <ul className="flex flex-wrap gap-2">
+                    {spectators.map(({ user_id, display_name }) => (
+                      <li
+                        key={user_id}
+                        className="rounded-md bg-raised px-2 py-1 text-sm break-all"
+                      >
+                        {display_name}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-secondary">
+                    {translate('ยังไม่มีผู้ชม', 'No spectators yet')}
+                  </p>
+                )}
+                {!seated && !activeRoom.black_id && !activeRoom.result && (
+                  <button
+                    className="activity-join"
+                    disabled={busy || !online}
+                    onClick={() => void joinDiscord('join', activeRoom.id)}
+                  >
+                    {translate('เปลี่ยนเป็นผู้เล่น', 'Switch to player')}
+                  </button>
+                )}
+              </section>
+            )}
             <h2 className="font-semibold">
               {!seated ? (
                 translate('กำลังชมเกม', 'Spectating')
@@ -842,8 +1011,8 @@ export default function OnlinePage() {
             {!activeRoom.black_id && activeRoom.discord_instance && (
               <p className="text-sm text-secondary">
                 {translate(
-                  'ให้เพื่อนเข้ากิจกรรมนี้แล้วกดเข้าร่วมเกม',
-                  'Ask your friend to open this Activity and click Join game.',
+                  'ให้เพื่อนเปิดรายการกระดาน เข้าชม แล้วกดเปลี่ยนเป็นผู้เล่น',
+                  'Ask your friend to open Park View, watch this board, then switch to player.',
                 )}
               </p>
             )}
