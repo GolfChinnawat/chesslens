@@ -21,6 +21,8 @@ const PuzzlesPage = lazy(() => import('./pages/Puzzles'))
 const OnlinePage = lazy(() => import('./pages/Online'))
 const ReviewPage = lazy(() => import('./pages/Review'))
 const view = new URLSearchParams(window.location.search).get('view')
+const discordActivity =
+  location.hostname === '1577623993525993523.discordsays.com'
 
 const pages = {
   play: PlayPage,
@@ -32,7 +34,11 @@ const pages = {
   ...(onlineEnabled && { online: OnlinePage }),
 }
 const current =
-  view && Object.hasOwn(pages, view) ? (view as keyof typeof pages) : 'play'
+  view && Object.hasOwn(pages, view)
+    ? (view as keyof typeof pages)
+    : discordActivity && onlineEnabled
+      ? 'online'
+      : 'play'
 const Page = pages[current] ?? PlayPage
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator)
@@ -46,7 +52,9 @@ if (!root) throw new Error('Missing application root')
 createRoot(root).render(
   <StrictMode>
     <div className="site-shell">
-      <SiteNav current={current} />
+      {(!discordActivity || current !== 'online') && (
+        <SiteNav current={current} />
+      )}
       <Suspense>
         <Page />
       </Suspense>
