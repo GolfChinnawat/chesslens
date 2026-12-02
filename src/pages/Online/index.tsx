@@ -564,7 +564,7 @@ export default function OnlinePage() {
                         setDiscordMinutes(Number(event.target.value))
                       }
                     >
-                      {[1, 3, 5].map((n) => (
+                      {[1, 3, 5, 10].map((n) => (
                         <option key={n} value={n}>
                           {n} {translate('นาที', 'min')}
                         </option>
