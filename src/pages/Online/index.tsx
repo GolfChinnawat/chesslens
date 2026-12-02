@@ -7,7 +7,13 @@ import { MatchResult } from '../../components/MatchResult'
 import { PlayBoard } from '../../components/play-board'
 import { cloud } from '../../lib/cloud'
 
+const discordAppId = '1577623993525993523'
+const inDiscord = location.hostname === `${discordAppId}.discordsays.com`
+
 type Room = {
+  discord_instance?: string | null
+  white_name?: string | null
+  black_name?: string | null
   id: string
   room_code: string
   white_id: string
@@ -22,6 +28,8 @@ type Room = {
 }
 
 const errors: Record<string, string> = {
+  room_full: translate('กิจกรรมนี้มีผู้เล่นครบสองคนแล้ว', 'This Activity already has two players'),
+  activity_unavailable: translate('เปิด ChessLens ในกิจกรรมเดียวกับเพื่อนแล้วลองใหม่', 'Join the same ChessLens Activity as your friend and try again'),
   invalid_code: translate(
     'รหัสห้องต้องมี 10 ตัว',
     'Room codes must contain 10 characters',
@@ -59,11 +67,13 @@ function MatchClock({
   ms,
   active,
   yours,
+  name,
 }: {
   color: 'w' | 'b'
   ms: number
   active: boolean
   yours: boolean
+  name?: string | null
 }) {
   const label =
     color === 'w' ? translate('ขาว', 'White') : translate('ดำ', 'Black')
@@ -76,6 +86,7 @@ function MatchClock({
         <span>
           {translate('ฝ่าย', 'Side: ')}
           {label}
+          {name && ` · ${name}`}
           {yours ? translate(' · คุณ', ' · You') : ''}
         </span>
         {active && (
@@ -210,6 +221,57 @@ export default function OnlinePage() {
     const timer = window.setInterval(() => setNow(Date.now()), 250)
     return () => window.clearInterval(timer)
   }, [running])
+
+  async function joinDiscord() {
+    if (!cloud || pending.current || !navigator.onLine) return
+    pending.current = true
+    setBusy(true)
+    setMessage('')
+    try {
+      const { DiscordSDK } = await import('@discord/embedded-app-sdk')
+      const sdk = new DiscordSDK(discordAppId)
+      await sdk.ready()
+      const { code } = await sdk.commands.authorize({
+        client_id: discordAppId,
+        response_type: 'code',
+        state: '',
+        prompt: 'none',
+        scope: ['identify'],
+      })
+      const { data, error } = await cloud.functions.invoke<{
+        room: Room
+        now: number
+        session: { access_token: string; refresh_token: string }
+      }>('discord-chess-room', {
+        body: { code, instance: sdk.instanceId },
+      })
+      if (error || !data) {
+        const payload = error?.context instanceof Response
+          ? await error.context.json().catch(() => null)
+          : null
+        setMessage(errors[payload?.error] ?? translate(
+          'เข้ากระดาน Discord ไม่สำเร็จ ลองอีกครั้ง',
+          'Could not join the Discord game. Try again.',
+        ))
+        return
+      }
+      const { data: auth, error: sessionError } = await cloud.auth.setSession(data.session)
+      if (sessionError || !auth.user) throw new Error('session')
+      clockOffset.current = data.now - Date.now()
+      setNow(Date.now())
+      setUser(auth.user.id)
+      setId(data.room.id)
+      setRoom(data.room)
+    } catch {
+      setMessage(translate(
+        'เข้ากระดาน Discord ไม่สำเร็จ กรุณาอนุญาตให้ ChessLens ใช้ชื่อ Discord แล้วลองใหม่',
+        'Could not join the game. Allow ChessLens to use your Discord profile and try again.',
+      ))
+    } finally {
+      setBusy(false)
+      pending.current = false
+    }
+  }
 
   async function send(action: string, move?: string) {
     if (!cloud || pending.current || !navigator.onLine) return
@@ -353,6 +415,15 @@ export default function OnlinePage() {
       )}
       {checking ? (
         <p role="status">{translate('กำลังตรวจบัญชี…', 'Checking account…')}</p>
+      ) : inDiscord && !activeRoom ? (
+        <section className="panel space-y-3">
+          <p>{translate('เปิดกิจกรรมเดียวกับเพื่อน แล้วกดปุ่มนี้ทั้งสองคน', 'Join the same Activity as your friend, then both click this button.')}</p>
+          <button className="control primary-control" disabled={busy || !online} onClick={() => void joinDiscord()}>
+            {busy
+              ? translate('กำลังเข้ากระดาน…', 'Joining the board…')
+              : translate('เล่นกับเพื่อนใน Discord', 'Play a friend in Discord')}
+          </button>
+        </section>
       ) : !user ? (
         <p className="panel">
           {translate('เข้าสู่ระบบผ่าน', 'Sign in on')}{' '}
@@ -447,12 +518,14 @@ export default function OnlinePage() {
                 ms={white}
                 active={running && chess.turn() === 'w'}
                 yours={side === 'w'}
+                name={activeRoom.white_name}
               />
               <MatchClock
                 color="b"
                 ms={black}
                 active={running && chess.turn() === 'b'}
                 yours={side === 'b'}
+                name={activeRoom.black_name}
               />
             </div>
             <div className="panel">
@@ -529,7 +602,12 @@ export default function OnlinePage() {
                   )}
                 </p>
               )}
-            {!activeRoom.black_id && (
+            {!activeRoom.black_id && activeRoom.discord_instance && (
+              <p className="text-sm text-secondary">
+                {translate('ให้เพื่อนเข้าร่วมกิจกรรมนี้แล้วกดเล่นกับเพื่อนใน Discord', 'Ask your friend to join this Activity and click Play a friend in Discord.')}
+              </p>
+            )}
+            {!activeRoom.black_id && !activeRoom.discord_instance && (
               <>
                 {activeRoom.room_code && (
                   <div className="space-y-2">
@@ -604,9 +682,11 @@ export default function OnlinePage() {
                   side={side}
                   onReview={lastMove ? review : undefined}
                 />
-                <a href="?view=online" className="control">
-                  {translate('สร้างห้องใหม่', 'Create a new room')}
-                </a>
+                {!activeRoom.discord_instance && (
+                  <a href="?view=online" className="control">
+                    {translate('สร้างห้องใหม่', 'Create a new room')}
+                  </a>
+                )}
               </div>
             ) : (
               running && (
