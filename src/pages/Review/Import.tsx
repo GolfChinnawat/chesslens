@@ -38,13 +38,17 @@ export function Import({
 
   const [filter, setFilter] = useState('')
 
-  function load(value: string, username?: string) {
+  function selectGames(games: ImportedGame[]) {
+    setGames(games)
+    setFilter('')
+    setSelected(0)
+    setError('')
+  }
+
+  function load(value: string) {
     try {
       if (value.length > maxPgnSize) throw new Error('PGN too large')
-      setGames(importGames(value).map((game) => ({ ...game, username })))
-      setFilter('')
-      setSelected(0)
-      setError('')
+      selectGames(importGames(value))
     } catch {
       setGames([])
       setError(t.invalid)
@@ -69,9 +73,9 @@ export function Import({
     <>
       {!busy && (
         <PublicImport
-          onLoad={(value, username) => {
+          onLoad={(games) => {
             setInput('')
-            load(value, username)
+            selectGames(games)
           }}
         />
       )}

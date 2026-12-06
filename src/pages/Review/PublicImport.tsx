@@ -1,11 +1,12 @@
 import { translate } from '../../i18n/locale'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { publicGames, type Provider } from '../../lib/public-games'
+import type { ImportedGame } from '../../types/review'
 
 export function PublicImport({
   onLoad,
 }: {
-  onLoad: (pgn: string, username: string) => void
+  onLoad: (games: ImportedGame[]) => void
 }) {
   const [provider, setProvider] = useState<Provider>('chesscom')
   const [busy, setBusy] = useState(false)
@@ -34,7 +35,7 @@ export function PublicImport({
     setBusy(true)
     setStatus(translate('กำลังโหลดเกม…', 'Loading games…'))
     try {
-      const pgn = await publicGames(
+      const games = await publicGames(
         {
           provider,
           username,
@@ -46,8 +47,8 @@ export function PublicImport({
         AbortSignal.any([controller.signal, AbortSignal.timeout(45_000)]),
       )
       if (controller.signal.aborted) return
-      if (pgn) {
-        onLoad(pgn, username)
+      onLoad(games)
+      if (games.length) {
         setStatus(
           translate(
             'โหลดแล้ว เลือกเกมด้านล่างได้เลย',
