@@ -1,3 +1,6 @@
+import { importGames } from '../analysis/pgn'
+import type { ImportedGame } from '../types/review'
+
 export type Provider = 'chesscom' | 'lichess'
 type Query = {
   provider: Provider
@@ -35,10 +38,18 @@ async function archive<T>(url: string, signal: AbortSignal): Promise<T> {
   return value
 }
 
+function parsePublicGame(pgn: string, username: string): ImportedGame[] {
+  try {
+    return importGames(pgn).map((game) => ({ ...game, username }))
+  } catch {
+    return []
+  }
+}
+
 export async function publicGames(
   query: Query,
   signal: AbortSignal,
-): Promise<string> {
+): Promise<ImportedGame[]> {
   const { provider, limit, speed, since, until } = query
   const name = query.username.trim().toLowerCase()
   if (!/^[a-z0-9_-]{1,40}$/.test(name)) throw new Error('username')
@@ -69,7 +80,7 @@ export async function publicGames(
       .filter(Boolean)
       .map((line) => JSON.parse(line).pgn)
       .filter((pgn): pgn is string => typeof pgn === 'string')
-      .join('\n\n')
+      .flatMap((pgn) => parsePublicGame(pgn, name))
   }
 
   const base = 'https://api.chess.com/pub/player/' + name + '/games'
@@ -77,7 +88,7 @@ export async function publicGames(
     base + '/archives',
     signal,
   )
-  const result: string[] = []
+  const result: ImportedGame[] = []
   for (const url of [...archives].reverse()) {
     const month = url.slice(base.length)
     if (!url.startsWith(base) || !/^\/\d{4}\/\d{2}$/.test(month)) continue
@@ -104,9 +115,9 @@ export async function publicGames(
         (until !== undefined && time > until)
       )
         continue
-      result.push(game.pgn)
-      if (result.length >= limit) return result.join('\n\n')
+      result.push(...parsePublicGame(game.pgn, name))
+      if (result.length >= limit) return result.slice(0, limit)
     }
   }
-  return result.join('\n\n')
+  return result
 }
