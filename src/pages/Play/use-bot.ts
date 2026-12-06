@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Chess } from 'chess.js'
+import type { Chess, Move } from 'chess.js'
 import { StockfishEngine } from '../../engine'
 import { getBotLevel, type BotLevel } from '../../engine/bot-levels'
 import { initialFen, moveUci } from '../../lib/game'
@@ -13,6 +13,7 @@ const drawThresholdCp = 50
 
 export function useBot(
   game: Chess,
+  history: Move[],
   level: BotLevel,
   botTurn: boolean,
   finished: boolean,
@@ -43,11 +44,10 @@ export function useBot(
       const { skill, depth, movetime } = getBotLevel(level)
       await stockfish.setOption('Skill Level', skill)
       controller.signal.throwIfAborted()
-      const moves = game.history({ verbose: true })
-      const { bestMove } = await stockfish.analyze(initialFen(moves, game), {
+      const { bestMove } = await stockfish.analyze(initialFen(history, game), {
         depth,
         movetime,
-        moves: moves.map(moveUci),
+        moves: history.map(moveUci),
         signal: controller.signal,
         cache: false,
       })
@@ -61,7 +61,7 @@ export function useBot(
       if (!controller.signal.aborted) setNotice({ game, kind: 'engineError' })
     })
     return () => controller.abort()
-  }, [game, level, botTurn, retry])
+  }, [game, history, level, botTurn, retry])
 
   useEffect(
     () => () => {
@@ -85,9 +85,10 @@ export function useBot(
     try {
       await stockfish.setOption('Skill Level', 20)
       controller.signal.throwIfAborted()
-      const { lines } = await stockfish.analyze(game.fen(), {
+      const { lines } = await stockfish.analyze(initialFen(history, game), {
         depth: 12,
         movetime: 500,
+        moves: history.map(moveUci),
         signal: controller.signal,
       })
       if (controller.signal.aborted) return

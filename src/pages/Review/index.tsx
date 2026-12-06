@@ -1,11 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { analyzeGame } from '../../analysis/review'
 import { StockfishEngine } from '../../engine'
 import { reviewText as t } from '../../i18n/review-th'
+import { translate } from '../../i18n/locale'
 import { readReview, reviewKey, saveReview } from '../../store/review-cache'
 import type { GameReview, ImportedGame, ReviewDepth } from '../../types/review'
 import { Import } from './Import'
-import { ReviewBoard } from './ReviewBoard'
+
+const ReviewBoard = lazy(() =>
+  import('./ReviewBoard').then(({ ReviewBoard }) => ({ default: ReviewBoard })),
+)
 
 export default function ReviewPage() {
   const [onlinePgn] = useState(() => {
@@ -18,7 +22,7 @@ export default function ReviewPage() {
   })
   const [review, setReview] = useState<GameReview | null>(readReview)
   const [partial, setPartial] = useState<GameReview | null>(null)
-  const [opening, setOpening] = useState(() => !!onlinePgn || !readReview())
+  const [opening, setOpening] = useState(() => !!onlinePgn || !review)
   const [progress, setProgress] = useState<{
     done: number
     total: number
@@ -78,30 +82,39 @@ export default function ReviewPage() {
     }
   }
 
+  const visibleReview = partial ?? (opening ? null : review)
+
   return (
     <main className="mx-auto max-w-[79rem] px-4 py-4 sm:px-8 sm:py-6">
       <header className="space-y-3 mb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl font-semibold sm:text-3xl">{t.title}</h1>
           {!opening && (
-            <button className="control" onClick={() => {
-              setOpening(true)
-              setMessage('')
-            }}>{t.load}</button>
+            <button
+              className="control"
+              onClick={() => {
+                setOpening(true)
+                setMessage('')
+              }}
+            >
+              {t.load}
+            </button>
           )}
         </div>
       </header>
-      {opening && !partial && (
-        <Import
-          initialPgn={onlinePgn}
-          busy={!!progress}
-          cached={review}
-          onRestore={() => {
-            setOpening(false)
-            setMessage('')
-          }}
-          onAnalyze={(game, depth, multiPV) => void start(game, depth, multiPV)}
-        />
+      {opening && (
+        <div hidden={!!partial}>
+          <Import
+            initialPgn={onlinePgn}
+            busy={!!progress}
+            cached={review}
+            onRestore={() => {
+              setOpening(false)
+              setMessage('')
+            }}
+            onAnalyze={(game, depth, multiPV) => void start(game, depth, multiPV)}
+          />
+        </div>
       )}
       {progress && (
         <section className="panel mt-4 max-w-3xl">
@@ -129,13 +142,21 @@ export default function ReviewPage() {
           </button>
         </section>
       )}
-      {(partial || (!opening && review)) && (
+      {visibleReview && (
         <div className="mt-4">
-          <ReviewBoard
-            key={(partial ?? review)?.game.pgn}
-            review={(partial ?? review)!}
-            analyzing={!!partial}
-          />
+          <Suspense
+            fallback={
+              <p role="status">
+                {translate('กำลังโหลดกระดานรีวิว…', 'Loading review board…')}
+              </p>
+            }
+          >
+            <ReviewBoard
+              key={visibleReview.game.pgn}
+              review={visibleReview}
+              analyzing={!!partial}
+            />
+          </Suspense>
         </div>
       )}
       {message && (

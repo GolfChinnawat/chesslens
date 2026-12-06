@@ -115,7 +115,8 @@ export const useGameStore = create<GameState & Actions>((set, get) => ({
     } catch {
       return false
     }
-    set(gameState(game, state.player, null))
+    const next = gameState(game, state.player, null)
+    set(state.ply === state.history.length ? next : { ...next, ply: state.ply })
     return true
   },
   undo: () => {

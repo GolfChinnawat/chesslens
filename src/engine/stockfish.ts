@@ -26,6 +26,13 @@ export class StockfishEngine {
   private queue: Promise<unknown> = Promise.resolve()
   private search?: AbortController
   private closed = false
+  private engineMultiPV?: number
+  private validatedPosition?: {
+    fen: string
+    normalizedFen: string
+    game: Chess
+    moves: string[]
+  }
   private readonly options = new Map<string, string | number | boolean>()
   private readonly cache = new Map<string, SearchResult>()
 
@@ -41,6 +48,7 @@ export class StockfishEngine {
   private reset(error: unknown) {
     this.worker?.terminate()
     this.worker = undefined
+    this.engineMultiPV = undefined
     this.pending?.reject(error)
   }
 
@@ -117,6 +125,31 @@ export class StockfishEngine {
     return this.enqueue(() => this.connect())
   }
 
+  private validatePosition(fen: string, moves: string[]) {
+    let position = this.validatedPosition
+    if (
+      position?.fen !== fen ||
+      position.moves.length > moves.length ||
+      !position.moves.every((move, index) => move === moves[index])
+    ) {
+      const game = new Chess(fen)
+      position = { fen, normalizedFen: game.fen(), game, moves: [] }
+      this.validatedPosition = position
+    }
+    for (const move of moves.slice(position.moves.length)) {
+      const coordinates = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/.exec(move)
+      if (!coordinates) throw new Error('Invalid UCI move')
+      const [, from, to, promotion] = coordinates
+      const validated = position.game.move({ from, to, promotion })
+      if (validated.promotion !== promotion) {
+        position.game.undo()
+        throw new Error('Invalid UCI promotion')
+      }
+      position.moves.push(move)
+    }
+    return position.normalizedFen
+  }
+
   setOption(name: string, value: string | number | boolean) {
     return this.enqueue(async () => {
       if (!name.trim() || /[\r\n]/.test(name + value))
@@ -127,6 +160,8 @@ export class StockfishEngine {
         (line) => line === 'readyok' || undefined,
       )
       this.options.set(name, value)
+      if (name.trim().toLowerCase() === 'multipv')
+        this.engineMultiPV = undefined
     })
   }
 
@@ -148,6 +183,7 @@ export class StockfishEngine {
     const signal = settings.signal
       ? AbortSignal.any([request.signal, settings.signal])
       : request.signal
+    const moves = [...(settings.moves ?? [])]
 
     return this.enqueue(async () => {
       signal.throwIfAborted()
@@ -155,7 +191,6 @@ export class StockfishEngine {
         depth = settings.movetime === undefined ? 10 : undefined,
         movetime,
         multiPV = 1,
-        moves = [],
       } = settings
       for (const [value, maximum] of [
         [depth, 128],
@@ -169,13 +204,7 @@ export class StockfishEngine {
           throw new Error('Invalid search settings')
         }
       }
-      const position = new Chess(fen)
-      const normalizedFen = position.fen()
-      for (const move of moves) {
-        if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move))
-          throw new Error('Invalid UCI move')
-        position.move(move)
-      }
+      const normalizedFen = this.validatePosition(fen, moves)
       const key = JSON.stringify([
         normalizedFen,
         moves,
@@ -192,10 +221,14 @@ export class StockfishEngine {
       }
 
       await this.connect()
-      await this.wait(
-        [`setoption name MultiPV value ${multiPV}`, 'isready'],
-        (line) => line === 'readyok' || undefined,
-      )
+      signal.throwIfAborted()
+      if (this.engineMultiPV !== multiPV) {
+        await this.wait(
+          [`setoption name MultiPV value ${multiPV}`, 'isready'],
+          (line) => line === 'readyok' || undefined,
+        )
+        this.engineMultiPV = multiPV
+      }
       const lines = new Map<number, UciInfo>()
       const go = [
         'go',
@@ -242,5 +275,6 @@ export class StockfishEngine {
     this.search?.abort(abortError())
     this.reset(abortError())
     this.cache.clear()
+    this.validatedPosition = undefined
   }
 }

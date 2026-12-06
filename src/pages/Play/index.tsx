@@ -1,6 +1,6 @@
 import { translate } from '../../i18n/locale'
 import { AppInstallation } from '../../pwa/AppInstallation'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { Color, Move } from 'chess.js'
 import { CapturedPieces } from '../../components/CapturedPieces'
 import { MatchResult } from '../../components/MatchResult'
@@ -20,13 +20,14 @@ import { useHint } from './use-hint'
 
 const colorLabel = (color: Color) => (color === 'w' ? text.white : text.black)
 function moveRows(history: Move[]) {
-  const rows = new Map<number, { w?: Move; b?: Move }>()
-  for (const move of history) {
+  type Entry = { move: Move; ply: number }
+  const rows = new Map<number, { w?: Entry; b?: Entry }>()
+  history.forEach((move, index) => {
     const number = Number(move.before.split(' ')[5])
     const row = rows.get(number) ?? {}
-    row[move.color] = move
+    row[move.color] = { move, ply: index + 1 }
     rows.set(number, row)
-  }
+  })
   return [...rows]
 }
 
@@ -40,13 +41,17 @@ export function PlayPage() {
     message: string
   } | null>(null)
   const botTurn = !outcome && game.turn() !== player
-  const bot = useBot(game, state.level, botTurn, !!outcome)
+  const bot = useBot(game, history, state.level, botTurn, !!outcome)
   const lastMove = history[ply - 1]
   const fen = lastMove?.after ?? initialFen(history, game)
-  const { captures, balance } = summarizeMaterial(history.slice(0, ply), fen)
+  const { captures, balance } = useMemo(
+    () => summarizeMaterial(history.slice(0, ply), fen),
+    [history, ply, fen],
+  )
+  const rows = useMemo(() => moveRows(history), [history])
   const live = ply === history.length
   const canMove = !outcome && !botTurn && !bot.offering && live
-  const hint = useHint(game, fen, canMove)
+  const hint = useHint(game, history, fen, canMove)
   const suggested = typeof hint.current === 'object' ? hint.current : undefined
   const status = outcome
     ? outcome.winner
@@ -297,7 +302,7 @@ export function PlayPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {moveRows(history).map(([number, row]) => (
+                      {rows.map(([number, row]) => (
                         <tr key={number} className="odd:bg-raised/60">
                           <th
                             scope="row"
@@ -306,18 +311,16 @@ export function PlayPage() {
                             {number}.
                           </th>
                           {(['w', 'b'] as const).map((color) => {
-                            const move = row[color]
+                            const entry = row[color]
                             return (
                               <td key={color}>
-                                {move && (
+                                {entry && (
                                   <button
                                     className="w-full rounded px-2 py-2 text-left font-mono aria-current:bg-accent aria-current:text-canvas"
-                                    aria-current={move === lastMove}
-                                    onClick={() =>
-                                      state.goTo(history.indexOf(move) + 1)
-                                    }
+                                    aria-current={entry.ply === ply}
+                                    onClick={() => state.goTo(entry.ply)}
                                   >
-                                    {move.san}
+                                    {entry.move.san}
                                   </button>
                                 )}
                               </td>

@@ -1,6 +1,5 @@
 import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
-import { PlayPage, SmokeTestPage } from './pages'
 import { openingTrainerEnabled } from './pages/Opening/feature'
 import { puzzlesEnabled } from './pages/Puzzles/feature'
 import { onlineEnabled } from './pages/Online/feature'
@@ -15,6 +14,14 @@ document.title = translate(
   'ChessLens — Play and review chess with Stockfish',
 )
 
+const PlayPage = lazy(() =>
+  import('./pages/Play').then(({ PlayPage }) => ({ default: PlayPage })),
+)
+const SmokeTestPage = lazy(() =>
+  import('./pages/smoke-test-page').then(({ SmokeTestPage }) => ({
+    default: SmokeTestPage,
+  })),
+)
 const AccountPage = lazy(() => import('./pages/Account'))
 const OpeningPage = lazy(() => import('./pages/Opening'))
 const PuzzlesPage = lazy(() => import('./pages/Puzzles'))
@@ -55,7 +62,16 @@ createRoot(root).render(
       {(!discordActivity || current !== 'online') && (
         <SiteNav current={current} />
       )}
-      <Suspense>
+      <Suspense
+        fallback={
+          <p
+            className="mx-auto max-w-6xl px-4 py-4 text-muted sm:px-8 sm:py-6"
+            role="status"
+          >
+            {translate('กำลังโหลดหน้า…', 'Loading page…')}
+          </p>
+        }
+      >
         <Page />
       </Suspense>
     </div>

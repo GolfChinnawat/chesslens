@@ -199,11 +199,15 @@ export function ReviewBoard({
     top: `${(flipped ? rank : 7 - rank) * 12.5}%`,
   }
   const shade = { boxShadow: 'inset 0 0 0 100px #b9df4966' }
-  const chart = review.evaluations.map(({ score }, index) => ({
-    ply: index,
-    score: evaluationScale(score),
-    label: score ? formatScore(score) : '—',
-  }))
+  const chart = useMemo(
+    () =>
+      review.evaluations.map(({ score }, index) => ({
+        ply: index,
+        score: evaluationScale(score),
+        label: score ? formatScore(score) : '—',
+      })),
+    [review.evaluations],
+  )
   const { White, Black, Result, Date, ECO } = review.game.headers
 
   const opening = useMemo(() => {

@@ -1,8 +1,14 @@
 import type { Chess, Move } from 'chess.js'
 import { useEffect, useRef, useState } from 'react'
 import { StockfishEngine } from '../../engine'
+import { initialFen, moveUci } from '../../lib/game'
 
-export function useHint(game: Chess, fen: string, enabled: boolean) {
+export function useHint(
+  game: Chess,
+  history: Move[],
+  fen: string,
+  enabled: boolean,
+) {
   const engine = useRef<StockfishEngine | null>(null)
   const active = useRef<AbortController | null>(null)
   const [result, setResult] = useState<{
@@ -45,8 +51,9 @@ export function useHint(game: Chess, fen: string, enabled: boolean) {
     }, 2500)
 
     try {
-      const { bestMove } = await stockfish.analyze(fen, {
+      const { bestMove } = await stockfish.analyze(initialFen(history, game), {
         movetime: 450,
+        moves: history.map(moveUci),
         signal: controller.signal,
       })
       if (!bestMove) throw new Error('No hint available')

@@ -121,3 +121,48 @@ it('cancels the sequence before the next position', async () => {
   ).rejects.toMatchObject({ name: 'AbortError' })
   expect(analyze).toHaveBeenCalledTimes(1)
 })
+
+it('publishes partial reviews at a bounded rate without skipping evaluations', async () => {
+  const game = importGames('1. e4 e5 2. Nf3 Nc6 *')[0]
+  const moves = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5']
+  const searchTimes = [10, 100, 200, 350, 360]
+  let now = 0
+  let searches = 0
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const analyze = vi.fn(async () => {
+    const index = searches++
+    now = searchTimes[index]
+    return {
+      bestMove: moves[index],
+      ponder: null,
+      lines: [
+        {
+          depth: 12,
+          score: { kind: 'cp' as const, value: 0 },
+          pv: [moves[index]],
+        },
+      ],
+    }
+  })
+  const onPartial = vi.fn()
+  const progress = vi.fn()
+
+  try {
+    const review = await analyzeGame(
+      { analyze },
+      game,
+      12,
+      new AbortController().signal,
+      progress,
+      { onPartial },
+    )
+
+    expect(
+      onPartial.mock.calls.map(([partial]) => partial.evaluations.length),
+    ).toEqual([1, 4])
+    expect(review.evaluations).toHaveLength(5)
+    expect(progress).toHaveBeenLastCalledWith(5, 5, 0)
+  } finally {
+    clock.mockRestore()
+  }
+})

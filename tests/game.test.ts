@@ -24,6 +24,21 @@ it('keeps the opening bot move when undoing a turn as Black', () => {
   expect(useGameStore.getState().history.map(({ san }) => san)).toEqual(['e4'])
 })
 
+it('preserves the selected history position when the bot responds', () => {
+  const store = useGameStore.getState()
+  store.start('white', 4)
+  expect(store.play('e2e4', useGameStore.getState().game, 'player')).toBe(true)
+  store.goTo(0)
+  expect(store.play('e7e5', useGameStore.getState().game, 'bot')).toBe(true)
+  const { game, history, ply } = useGameStore.getState()
+  expect(history.map(({ san }) => san)).toEqual(['e4', 'e5'])
+  expect(ply).toBe(0)
+  expect(store.play('g1f3', game, 'player')).toBe(false)
+  store.goTo(history.length)
+  expect(store.play('g1f3', game, 'player')).toBe(true)
+  expect(useGameStore.getState().ply).toBe(3)
+})
+
 it('recognizes checkmate and exports a PGN with the matching result', () => {
   const game = new Chess()
   for (const move of ['f3', 'e5', 'g4', 'Qh4#']) game.move(move)

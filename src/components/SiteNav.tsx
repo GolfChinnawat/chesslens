@@ -58,14 +58,14 @@ export function SiteNav({
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line pb-3">
         <a
           href="./"
-          className="text-xl font-extrabold text-accent hover:underline"
+          className="inline-flex min-h-11 items-center text-xl font-extrabold text-accent hover:underline"
         >
           ChessLens
         </a>
-        <label className="ml-auto md:order-3 md:ml-0">
+        <label className="ml-auto md:ml-0">
           <span className="sr-only">{translate('ภาษา', 'Language')}</span>
           <select
-            className="control min-h-10"
+            className="control min-h-11"
             value={locale}
             onChange={(event) =>
               changeLocale(event.target.value === 'en' ? 'en' : 'th')
@@ -81,7 +81,7 @@ export function SiteNav({
         </label>
         <nav
           aria-label={translate('เมนูหลัก', 'Main navigation')}
-          className="order-2 flex w-full min-w-0 flex-wrap items-center gap-1 sm:gap-2 md:w-auto md:flex-1 md:justify-end"
+          className="flex w-full min-w-0 flex-wrap items-center gap-1 sm:gap-2 md:w-auto md:flex-1 md:justify-end"
         >
           {links
             .filter(({ enabled }) => enabled)
@@ -90,7 +90,7 @@ export function SiteNav({
                 key={page}
                 href={href}
                 aria-current={page === current ? 'page' : undefined}
-                className="inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-semibold whitespace-nowrap text-muted hover:bg-raised hover:text-accent aria-[current=page]:bg-accent aria-[current=page]:text-canvas aria-[current=page]:hover:bg-accent aria-[current=page]:hover:text-canvas"
+                className="inline-flex min-h-11 items-center rounded-lg px-2.5 text-sm font-semibold whitespace-nowrap text-muted hover:bg-raised hover:text-accent aria-[current=page]:bg-accent aria-[current=page]:text-canvas aria-[current=page]:hover:bg-accent aria-[current=page]:hover:text-canvas sm:px-3"
               >
                 {label}
               </a>

@@ -41,6 +41,9 @@ export function decodeEvaluation(
   return { lines, score: lines[0]?.score ?? null }
 }
 
+// Rebuilding the review board can be more expensive than a shallow search.
+const partialReviewIntervalMs = 300
+
 export async function analyzeGame(
   engine: Pick<StockfishEngine, 'analyze'>,
   game: ImportedGame,
@@ -53,6 +56,7 @@ export async function analyzeGame(
   const evaluations: GameReview['evaluations'] = []
   const history: string[] = []
   const start = performance.now()
+  let nextPartialAt = start
   onProgress(0, positions.length, 0)
   for (const position of positions) {
     signal.throwIfAborted()
@@ -77,16 +81,18 @@ export async function analyzeGame(
       evaluations.push(evaluation)
     }
     const done = evaluations.length
-    const seconds =
-      ((performance.now() - start) / 1000 / done) * (positions.length - done)
+    const now = performance.now()
+    const seconds = ((now - start) / 1000 / done) * (positions.length - done)
     onProgress(done, positions.length, seconds)
-    if (options.onPartial && done < positions.length)
+    if (options.onPartial && done < positions.length && now >= nextPartialAt) {
+      nextPartialAt = now + partialReviewIntervalMs
       options.onPartial({
         game,
         depth,
         positions: positions.slice(0, done),
         evaluations: [...evaluations],
       })
+    }
   }
   return { game, depth, positions, evaluations }
 }
