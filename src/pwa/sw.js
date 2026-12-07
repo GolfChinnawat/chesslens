@@ -4,6 +4,7 @@ const prefix = 'chesslens-offline:' + scope.pathname + ':'
 const cacheName = prefix + version
 const files = new Set(assets.map((path) => new URL(path, scope).href))
 const home = new URL(shell, scope).href
+const assetsPath = new URL('assets/', scope).pathname
 const indexPath = new URL('index.html', scope).pathname
 const routeKeys = new Set(['view', 'room', 'online'])
 
@@ -15,17 +16,19 @@ self.addEventListener('install', (event) => {
         cache.addAll(
           [...files].map((url) => new Request(url, { cache: 'reload' })),
         ),
-      ),
+      )
+      .then(() => self.skipWaiting()),
   )
 })
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      for (const key of await caches.keys()) {
-        if (key.startsWith(prefix) && key !== cacheName)
-          await caches.delete(key)
-      }
+      const older = (await caches.keys()).filter(
+        (key) => key.startsWith(prefix) && key !== cacheName,
+      )
+      // Open tabs can still request chunks from the previous app shell.
+      await Promise.all(older.slice(0, -1).map((key) => caches.delete(key)))
       await self.clients.claim()
     })(),
   )
@@ -59,11 +62,21 @@ self.addEventListener('fetch', (event) => {
         return (await cache.match(home)) ?? onlineResponse ?? Response.error()
       })(),
     )
-  } else if (files.has(url.href)) {
+  } else if (files.has(url.href) || url.pathname.startsWith(assetsPath)) {
     event.respondWith(
-      (async () =>
-        (await (await caches.open(cacheName)).match(request)) ??
-        fetch(request))(),
+      (async () => {
+        const current = await caches.open(cacheName)
+        const cached = await current.match(request)
+        if (cached) return cached
+        if (url.pathname.startsWith(assetsPath)) {
+          for (const key of await caches.keys()) {
+            if (!key.startsWith(prefix) || key === cacheName) continue
+            const older = await caches.match(request, { cacheName: key })
+            if (older) return older
+          }
+        }
+        return fetch(request)
+      })(),
     )
   }
 })
