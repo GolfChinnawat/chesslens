@@ -31,15 +31,11 @@ with sync_playwright() as playwright:
         target = page.locator('[data-square="a8"]')
         picker = page.get_by_role("dialog", name="Choose a promotion piece")
         if drag:
-            source.scroll_into_view_if_needed()
-            origin = source.bounding_box()
-            destination = target.bounding_box()
-            assert origin and destination
-            page.mouse.move(origin["x"] + origin["width"] / 2, origin["y"] + origin["height"] / 2)
-            page.mouse.down()
-            page.mouse.move(destination["x"] + destination["width"] / 2,
-                            destination["y"] + destination["height"] / 2, steps=12)
-            page.mouse.up()
+            piece = source.locator('[data-piece="wP"]')
+            expect(piece).to_have_attribute("draggable", "true")
+            # Let the board's initial position animation and drag setup finish.
+            page.wait_for_timeout(250)
+            piece.drag_to(target)
         else:
             source.click()
             target.click()
