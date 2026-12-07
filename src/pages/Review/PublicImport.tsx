@@ -2,6 +2,7 @@ import { translate } from '../../i18n/locale'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { publicGames, type Provider } from '../../lib/public-games'
 import type { ImportedGame } from '../../types/review'
+import { TopPlayers } from './TopPlayers'
 
 export function PublicImport({
   onLoad,
@@ -12,7 +13,15 @@ export function PublicImport({
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const pending = useRef<AbortController>()
+  const formRef = useRef<HTMLFormElement>(null)
+  const usernameRef = useRef<HTMLInputElement>(null)
   useEffect(() => () => pending.current?.abort(), [])
+
+  function selectPlayer(username: string) {
+    if (!usernameRef.current || pending.current) return
+    usernameRef.current.value = username
+    formRef.current?.requestSubmit()
+  }
 
   async function load(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -83,12 +92,16 @@ export function PublicImport({
 
   return (
     <form
+      ref={formRef}
       onSubmit={(event) => void load(event)}
       className="panel mb-4 max-w-3xl"
     >
       <h2 className="mb-3 font-semibold">
         {translate('นำเข้าจากชื่อผู้ใช้', 'Import by username')}
       </h2>
+      {provider === 'chesscom' && (
+        <TopPlayers busy={busy} onSelect={selectPlayer} />
+      )}
       <fieldset
         disabled={busy}
         className="grid grid-cols-2 gap-2 sm:grid-cols-3"
@@ -107,6 +120,7 @@ export function PublicImport({
         <label className="text-sm">
           {translate('ชื่อผู้ใช้', 'Username')}
           <input
+            ref={usernameRef}
             required
             name="username"
             maxLength={40}
