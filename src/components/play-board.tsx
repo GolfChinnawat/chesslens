@@ -58,7 +58,7 @@ export function PlayBoard({
   }, [pending])
 
   function tryMove(from: Square, to: Square) {
-    if (!canMove) return false
+    if (!canMove || pending) return false
     const legal = game
       .moves({ square: from, verbose: true })
       .find((move) => move.to === to)
@@ -132,7 +132,8 @@ export function PlayBoard({
         customSquareStyles={styles}
         customArrows={hintArrows}
         animationDuration={140}
-        showPromotionDialog={false}
+        // Drag-and-drop otherwise opens the board library's own picker before onPieceDrop.
+        onPromotionCheck={() => false}
       />
       <dialog
         ref={dialog}
@@ -152,9 +153,10 @@ export function PlayBoard({
               key={piece}
               className="control px-2"
               onClick={() => {
-                if (pending)
-                  play({ from: pending.from, to: pending.to, promotion: piece })
+                if (!pending || !dialog.current?.open) return
+                dialog.current.close()
                 setPromotion(null)
+                play({ from: pending.from, to: pending.to, promotion: piece })
               }}
             >
               <span aria-hidden="true" className="block text-2xl">
