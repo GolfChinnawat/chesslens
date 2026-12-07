@@ -44,9 +44,11 @@ export function ReviewBoard({
   review,
   analyzing = false,
   initialPly = 0,
+  onOpenPracticeQueue,
 }: {
   review: GameReview
   initialPly?: number
+  onOpenPracticeQueue?: () => void
   analyzing?: boolean
 }) {
   const layout = useRef<HTMLDivElement>(null)
@@ -279,6 +281,11 @@ export function ReviewBoard({
           >
             {translate('ฝึกจากตาพลาด', 'Practice mistakes')}
           </button>
+          {onOpenPracticeQueue && (
+            <button className="control" disabled={analyzing} onClick={onOpenPracticeQueue}>
+              {translate('ชุดฝึกของฉัน', 'My practice queue')}
+            </button>
+          )}
           <button
             className="control"
             onClick={() => {
@@ -307,17 +314,6 @@ export function ReviewBoard({
           >
             {sound.enabled ? t.soundOn : t.soundOff}
           </button>
-          <details className="control relative">
-            <summary className="cursor-pointer">
-              {translate('คีย์ลัด', 'Shortcuts')}
-            </summary>
-            <p className="absolute right-0 top-full z-30 mt-1 w-56 rounded-md border border-edge bg-surface p-3 shadow-lg">
-              {translate(
-                '← / → ย้อนหรือไปต่อ · Home / End ไปต้นหรือท้ายเกม',
-                '← / → Previous or next move · Home / End First or last position',
-              )}
-            </p>
-          </details>
         </div>
       </header>
       {share && (

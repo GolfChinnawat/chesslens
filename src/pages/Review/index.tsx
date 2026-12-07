@@ -97,16 +97,20 @@ export default function ReviewPage() {
     }
   }
 
+  function openPracticeQueue() {
+    setPractice(readPracticeQueue())
+  }
+
   return (
     <main className="mx-auto max-w-[79rem] px-4 py-4 sm:px-8 sm:py-6">
       <header className="space-y-3 mb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl font-semibold sm:text-3xl">{t.title}</h1>
-          {!practice && (
+          {opening && !practice && !partial && (
             <button
               className="control"
               disabled={!!progress}
-              onClick={() => setPractice(readPracticeQueue())}
+              onClick={openPracticeQueue}
             >
               {translate('ชุดฝึกของฉัน', 'My practice queue')}
             </button>
@@ -216,6 +220,7 @@ export default function ReviewPage() {
             review={(partial ?? review)!}
             analyzing={!!partial}
             initialPly={partial ? 0 : reviewPly}
+            onOpenPracticeQueue={openPracticeQueue}
           />
         </div>
       )}
