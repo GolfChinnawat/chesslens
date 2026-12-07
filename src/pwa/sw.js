@@ -44,8 +44,20 @@ self.addEventListener('fetch', (event) => {
 
   if (appNavigation) {
     event.respondWith(
-      (async () =>
-        (await (await caches.open(cacheName)).match(home)) ?? fetch(request))(),
+      (async () => {
+        let onlineResponse
+        try {
+          onlineResponse = await fetch(request, {
+            cache: 'no-cache',
+            signal: AbortSignal.timeout(3000),
+          })
+          if (onlineResponse.ok) return onlineResponse
+        } catch {
+          // The installed app remains available when the network is unavailable.
+        }
+        const cache = await caches.open(cacheName)
+        return (await cache.match(home)) ?? onlineResponse ?? Response.error()
+      })(),
     )
   } else if (files.has(url.href)) {
     event.respondWith(
