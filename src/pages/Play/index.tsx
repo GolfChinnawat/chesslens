@@ -17,6 +17,8 @@ import { useGameStore } from '../../store'
 import type { ColorChoice } from '../../store/game-store'
 import { useBot } from './use-bot'
 import { useHint } from './use-hint'
+import { useLiveGrades } from './use-live-grades'
+import { classificationText } from '../../i18n/classification-th'
 
 const colorLabel = (color: Color) => (color === 'w' ? text.white : text.black)
 function moveRows(history: Move[]) {
@@ -47,6 +49,28 @@ export function PlayPage() {
   const live = ply === history.length
   const canMove = !outcome && !botTurn && !bot.offering && live
   const hint = useHint(game, fen, canMove)
+  const liveGrades = useLiveGrades()
+  const recent =
+    history.at(-1)?.color === player ? history.at(-1) : history.at(-2)
+  const recentGrade =
+    liveGrades.enabled && recent ? liveGrades.grade(recent) : undefined
+  const unavailable = translate('ประเมินไม่ได้', 'Evaluation unavailable')
+
+  function playMove(move: Parameters<typeof state.play>[0]) {
+    const accepted = state.play(move, game, 'player')
+    if (accepted && liveGrades.enabled) {
+      const next = useGameStore.getState()
+      liveGrades.evaluate(
+        next.history,
+        next.game.isCheckmate()
+          ? 'mate'
+          : next.outcome && !next.outcome.winner
+            ? 'draw'
+            : null,
+      )
+    }
+    return accepted
+  }
   const suggested = typeof hint.current === 'object' ? hint.current : undefined
   const status = outcome
     ? outcome.winner
@@ -63,6 +87,7 @@ export function PlayPage() {
   function start() {
     if (!outcome && history.length && !window.confirm(text.confirmNew)) return
     bot.reset()
+    liveGrades.reset()
     state.start(choice, level)
   }
 
@@ -113,13 +138,29 @@ export function PlayPage() {
                 hint={suggested}
                 orientation={orientation}
                 canMove={canMove}
-                play={(move) => state.play(move, game, 'player')}
+                play={playMove}
               />
             </div>
           </div>
           <p className="mt-2 text-sm text-secondary">
             {colorLabel(orientation)} · {playerLabel(orientation)}
           </p>
+          {liveGrades.enabled && (
+            <p className="mt-2 text-sm text-secondary" role="status">
+              {recentGrade && recent
+                ? `${recent.san} · ${
+                    recentGrade === 'pending'
+                      ? classificationText.pendingGrade + '…'
+                      : recentGrade === 'unavailable'
+                        ? unavailable
+                        : classificationText.grade[recentGrade]
+                  }`
+                : translate(
+                    'ประเมินเฉพาะตาของคุณแบบเร็ว',
+                    'Quick grades for your moves',
+                  )}
+            </p>
+          )}
         </div>
         <aside className="play-sidebar min-w-0 space-y-4">
           {import.meta.env.PROD && <AppInstallation />}
@@ -225,7 +266,10 @@ export function PlayPage() {
               <button
                 className="control"
                 disabled={!history.some((move) => move.color === player)}
-                onClick={state.undo}
+                onClick={() => {
+                  state.undo()
+                  liveGrades.reset(useGameStore.getState().history)
+                }}
               >
                 {text.undo}
               </button>
@@ -252,7 +296,19 @@ export function PlayPage() {
             </div>
           </section>
           <section className="panel">
-            <h2 className="font-semibold">{text.moves}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold">{text.moves}</h2>
+              <label className="control inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="accent-accent"
+                  checked={liveGrades.enabled}
+                  onChange={(event) => liveGrades.toggle(event.target.checked)}
+                />
+                {translate('ประเมินตาเดินทันที', 'Live move grades')}
+              </label>
+            </div>
             <div className="mt-2">
               <CapturedPieces captures={captures} />
             </div>
@@ -307,6 +363,10 @@ export function PlayPage() {
                           </th>
                           {(['w', 'b'] as const).map((color) => {
                             const move = row[color]
+                            const grade =
+                              liveGrades.enabled && move && color === player
+                                ? liveGrades.grade(move)
+                                : undefined
                             return (
                               <td key={color}>
                                 {move && (
@@ -318,6 +378,26 @@ export function PlayPage() {
                                     }
                                   >
                                     {move.san}
+                                    {grade && (
+                                      <span
+                                        className="ml-2 inline-block rounded border border-current px-1.5 text-xs"
+                                        title={
+                                          grade === 'pending'
+                                            ? classificationText.pendingGrade
+                                            : grade === 'unavailable'
+                                              ? unavailable
+                                              : classificationText.grade[grade]
+                                        }
+                                      >
+                                        {grade === 'pending'
+                                          ? '…'
+                                          : grade === 'unavailable'
+                                            ? '—'
+                                            : classificationText.grade[
+                                                grade
+                                              ].split(' · ')[0]}
+                                      </span>
+                                    )}
                                   </button>
                                 )}
                               </td>
