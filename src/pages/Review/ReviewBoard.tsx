@@ -57,6 +57,7 @@ export function ReviewBoard({
   const [fit, setFit] = useState<{ board: number; sidebar: number }>()
   const [planning, setPlanning] = useState(false)
   const [practice, setPractice] = useState(false)
+  const shareButton = useRef<HTMLButtonElement>(null)
   const [share, setShare] = useState<{ url?: string; copied: boolean }>()
   const [auto, setAuto] = useState(false)
   const [ply, setPly] = useState(initialPly)
@@ -303,7 +304,12 @@ export function ReviewBoard({
           >
             {translate('ดาวน์โหลด PGN', 'Download PGN')}
           </button>
-          <button className="control" disabled={analyzing || planning || retrying} onClick={() => void sharePosition()}>
+          <button
+            ref={shareButton}
+            className="control"
+            disabled={analyzing || planning || retrying}
+            onClick={() => void sharePosition()}
+          >
             {translate('แชร์ตำแหน่งนี้', 'Share this position')}
           </button>
           <button
@@ -318,13 +324,25 @@ export function ReviewBoard({
       </header>
       {share && (
         <div className="panel space-y-2">
-          <p role="status">
-            {share.copied
-              ? translate('คัดลอกลิงก์แล้ว', 'Link copied')
-              : share.url
-                ? translate('คัดลอกลิงก์ด้านล่าง', 'Copy the link below')
-                : translate('เกมนี้ยาวเกินกว่าจะแชร์เป็นลิงก์', 'This game is too long to share as a link')}
-          </p>
+          <div className="flex items-start justify-between gap-3">
+            <p role="status">
+              {share.copied
+                ? translate('คัดลอกลิงก์แล้ว', 'Link copied')
+                : share.url
+                  ? translate('คัดลอกลิงก์ด้านล่าง', 'Copy the link below')
+                  : translate('เกมนี้ยาวเกินกว่าจะแชร์เป็นลิงก์', 'This game is too long to share as a link')}
+            </p>
+            <button
+              type="button"
+              className="control shrink-0"
+              onClick={() => {
+                setShare(undefined)
+                shareButton.current?.focus()
+              }}
+            >
+              {translate('ปิด', 'Close')}
+            </button>
+          </div>
           {share.url && (
             <input
               aria-label={translate('ลิงก์แชร์ตำแหน่ง', 'Shared position link')}
