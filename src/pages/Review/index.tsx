@@ -1,3 +1,8 @@
+import { Chessboard } from 'react-chessboard'
+import { readReviewLink } from '../../analysis/review-link'
+import { translate } from '../../i18n/locale'
+import { readPracticeQueue } from '../../store/practice-queue'
+import { SavedPractice } from './Practice'
 import { useEffect, useRef, useState } from 'react'
 import { analyzeGame } from '../../analysis/review'
 import { StockfishEngine } from '../../engine'
@@ -16,9 +21,17 @@ export default function ReviewPage() {
       return ''
     }
   })
+  const [shared] = useState(() => readReviewLink(window.location.hash))
+  const [showShared, setShowShared] = useState(!!shared)
+  const [reviewPly, setReviewPly] = useState(0)
+  const [practice, setPractice] = useState<ReturnType<
+    typeof readPracticeQueue
+  > | null>(null)
   const [review, setReview] = useState<GameReview | null>(readReview)
   const [partial, setPartial] = useState<GameReview | null>(null)
-  const [opening, setOpening] = useState(() => !!onlinePgn || !readReview())
+  const [opening, setOpening] = useState(
+    () => !!onlinePgn || !!shared || !review,
+  )
   const [progress, setProgress] = useState<{
     done: number
     total: number
@@ -41,6 +54,7 @@ export default function ReviewPage() {
     game: ImportedGame,
     depth: ReviewDepth,
     multiPV: number,
+    initialPly = 0,
   ) {
     const stockfish = engine.current
     if (!stockfish || active.current) return
@@ -62,11 +76,16 @@ export default function ReviewPage() {
           (done, total, seconds) => {
             setProgress({ done, total, seconds })
           },
-          { multiPV, onPartial: setPartial },
+          {
+            multiPV,
+            onPartial: initialPly === 0 && !showShared ? setPartial : undefined,
+          },
         ))
       controller.signal.throwIfAborted()
       const finished = { ...result, game }
       setReview(finished)
+      setReviewPly(initialPly)
+      setShowShared(false)
       setOpening(false)
       if (!saveReview(key, finished)) setMessage(t.cacheFailed)
     } catch {
@@ -83,15 +102,76 @@ export default function ReviewPage() {
       <header className="space-y-3 mb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl font-semibold sm:text-3xl">{t.title}</h1>
-          {!opening && (
-            <button className="control" onClick={() => {
-              setOpening(true)
-              setMessage('')
-            }}>{t.load}</button>
+          {!practice && (
+            <button
+              className="control"
+              disabled={!!progress}
+              onClick={() => setPractice(readPracticeQueue())}
+            >
+              {translate('ชุดฝึกของฉัน', 'My practice queue')}
+            </button>
+          )}
+          {!opening && !practice && (
+            <button
+              className="control"
+              onClick={() => {
+                setOpening(true)
+                setMessage('')
+              }}
+            >
+              {t.load}
+            </button>
           )}
         </div>
       </header>
-      {opening && !partial && (
+      {practice &&
+        (practice.length ? (
+          <SavedPractice entries={practice} onClose={() => setPractice(null)} />
+        ) : (
+          <section className="panel space-y-3">
+            <p>
+              {translate(
+                'ยังไม่มีตาที่บันทึกไว้ ลองโหมดฝึกจากตาพลาดในเกมที่รีวิวแล้ว',
+                'No saved mistakes yet. Try Practice mistakes in a reviewed game.',
+              )}
+            </p>
+            <button className="control" onClick={() => setPractice(null)}>
+              {translate('กลับไปหน้ารีวิว', 'Back to review')}
+            </button>
+          </section>
+        ))}
+      {!practice && showShared && shared && (
+        <section className="panel max-w-xl space-y-3">
+          <h2 className="font-semibold">
+            {translate('ตำแหน่งที่แชร์', 'Shared position')} · {shared.ply}
+          </h2>
+          <Chessboard
+            id="shared-review-board"
+            position={shared.fen}
+            arePiecesDraggable={false}
+            areArrowsAllowed={false}
+            customLightSquareStyle={{ backgroundColor: 'var(--board-light)' }}
+            customDarkSquareStyle={{ backgroundColor: 'var(--board-dark)' }}
+          />
+          <div className="flex flex-wrap gap-2">
+            <button
+              className="control primary-control"
+              disabled={!!progress}
+              onClick={() => void start(shared.game, 12, 3, shared.ply)}
+            >
+              {t.analyze}
+            </button>
+            <button
+              className="control"
+              disabled={!!progress}
+              onClick={() => setShowShared(false)}
+            >
+              {t.load}
+            </button>
+          </div>
+        </section>
+      )}
+      {!practice && !showShared && opening && !partial && (
         <Import
           initialPgn={onlinePgn}
           busy={!!progress}
@@ -129,12 +209,13 @@ export default function ReviewPage() {
           </button>
         </section>
       )}
-      {(partial || (!opening && review)) && (
+      {!practice && (partial || (!opening && review)) && (
         <div className="mt-4">
           <ReviewBoard
             key={(partial ?? review)?.game.pgn}
             review={(partial ?? review)!}
             analyzing={!!partial}
+            initialPly={partial ? 0 : reviewPly}
           />
         </div>
       )}

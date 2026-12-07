@@ -41,6 +41,7 @@ export function PublicImport({
           username,
           limit: Number(form.get('limit')),
           speed: String(form.get('speed')),
+          opening: form.get('opening')?.toString() || undefined,
           since: first ? Date.parse(first) : undefined,
           until: last ? Date.parse(last) + 86_399_999 : undefined,
         },
@@ -152,6 +153,21 @@ export function PublicImport({
             className="control mt-1 block w-full min-w-0"
           />
         </label>
+        {provider === 'chesscom' && (
+          <label className="text-sm">
+            {translate('ท่าเปิด', 'Opening')}
+            <select name="opening" className="control mt-1 block w-full">
+              <option value="">{translate('ทั้งหมด', 'All')}</option>
+              <option value="alien">Alien Gambit</option>
+            </select>
+            <span className="mt-1 block text-xs text-muted">
+              {translate(
+                'ค้นย้อนหลังสูงสุด 6 เดือนเมื่อไม่ระบุวันเริ่ม',
+                'Search up to 6 months back when no start date is set',
+              )}
+            </span>
+          </label>
+        )}
         <button className="control primary-control" type="submit">
           {translate('ค้นหาเกม', 'Find games')}
         </button>

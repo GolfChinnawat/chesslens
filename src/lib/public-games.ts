@@ -1,3 +1,4 @@
+import { isAlienGambit } from '../analysis/opening-filter'
 import { importGames } from '../analysis/pgn'
 import type { ImportedGame } from '../types/review'
 
@@ -7,6 +8,7 @@ type Query = {
   username: string
   limit: number
   speed: string
+  opening?: string
   since?: number
   until?: number
 }
@@ -89,6 +91,9 @@ export async function publicGames(
     signal,
   )
   const result: ImportedGame[] = []
+  // Bound archive requests for a rare opening when no start date is selected.
+  const maxMonths = query.opening && since === undefined ? 6 : Infinity
+  let months = 0
   for (const url of [...archives].reverse()) {
     const month = url.slice(base.length)
     if (!url.startsWith(base) || !/^\/\d{4}\/\d{2}$/.test(month)) continue
@@ -97,6 +102,8 @@ export async function publicGames(
     nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1)
     if (since !== undefined && nextMonth.getTime() <= since) break
     if (until !== undefined && start > until) continue
+    if (months++ >= maxMonths) break
+    signal.throwIfAborted()
     const { games } = await archive<{
       games: {
         rules: string
@@ -115,7 +122,12 @@ export async function publicGames(
         (until !== undefined && time > until)
       )
         continue
-      result.push(...parsePublicGame(game.pgn, name))
+      const parsed = parsePublicGame(game.pgn, name)
+      result.push(
+        ...parsed.filter(
+          (entry) => query.opening !== 'alien' || isAlienGambit(entry.pgn),
+        ),
+      )
       if (result.length >= limit) return result.slice(0, limit)
     }
   }

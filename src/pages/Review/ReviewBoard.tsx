@@ -1,3 +1,4 @@
+import { createReviewLink } from '../../analysis/review-link'
 import { translate } from '../../i18n/locale'
 import { lazy, Suspense } from 'react'
 import { useReviewSound } from './useReviewSound'
@@ -54,6 +55,7 @@ export function ReviewBoard({
   const [fit, setFit] = useState<{ board: number; sidebar: number }>()
   const [planning, setPlanning] = useState(false)
   const [practice, setPractice] = useState(false)
+  const [share, setShare] = useState<{ url?: string; copied: boolean }>()
   const [auto, setAuto] = useState(false)
   const [ply, setPly] = useState(initialPly)
   const [flipped, setFlipped] = useState(false)
@@ -62,6 +64,7 @@ export function ReviewBoard({
   const [trial, setTrial] = useState<PositionEval | null>()
   const changePly = useCallback((index: number, before = false) => {
     setPlanning(false)
+    setShare(undefined)
     setPly(index)
     setMode(before ? 'before' : 'after')
     setTrial(undefined)
@@ -204,6 +207,23 @@ export function ReviewBoard({
     score: evaluationScale(score),
     label: score ? formatScore(score) : '—',
   }))
+  async function sharePosition() {
+    let url: string
+    try {
+      url = createReviewLink(window.location.href, gamePgn, boardPly)
+    } catch {
+      setShare({ copied: false })
+      return
+    }
+    setShare({ url, copied: false })
+    try {
+      await navigator.clipboard.writeText(url)
+      setShare((current) => current?.url === url ? { url, copied: true } : current)
+    } catch {
+      // The visible link remains selectable when clipboard access is unavailable.
+    }
+  }
+
   const { White, Black, Result, Date, ECO } = review.game.headers
 
   const opening = useMemo(() => {
@@ -276,6 +296,9 @@ export function ReviewBoard({
           >
             {translate('ดาวน์โหลด PGN', 'Download PGN')}
           </button>
+          <button className="control" disabled={analyzing || planning || retrying} onClick={() => void sharePosition()}>
+            {translate('แชร์ตำแหน่งนี้', 'Share this position')}
+          </button>
           <button
             type="button"
             className="control min-w-20"
@@ -297,6 +320,27 @@ export function ReviewBoard({
           </details>
         </div>
       </header>
+      {share && (
+        <div className="panel space-y-2">
+          <p role="status">
+            {share.copied
+              ? translate('คัดลอกลิงก์แล้ว', 'Link copied')
+              : share.url
+                ? translate('คัดลอกลิงก์ด้านล่าง', 'Copy the link below')
+                : translate('เกมนี้ยาวเกินกว่าจะแชร์เป็นลิงก์', 'This game is too long to share as a link')}
+          </p>
+          {share.url && (
+            <input
+              aria-label={translate('ลิงก์แชร์ตำแหน่ง', 'Shared position link')}
+              className="control w-full"
+              readOnly
+              value={share.url}
+              onFocus={(event) => event.currentTarget.select()}
+            />
+          )}
+        </div>
+      )}
+
       <div
         ref={layout}
         className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,25rem)] lg:gap-7"

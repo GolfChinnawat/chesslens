@@ -3,6 +3,11 @@ import { useState } from 'react'
 import { Chess, type Color, type Square } from 'chess.js'
 import { Chessboard } from 'react-chessboard'
 import type { GameReview } from '../../types/review'
+import {
+  puzzleId,
+  updatePracticeQueue,
+  type PracticePuzzle,
+} from '../../store/practice-queue'
 import { missedClasses, type MoveGrade } from '../../analysis/classify'
 
 export function Practice({
@@ -73,9 +78,11 @@ export function Practice({
           </p>
           <Exercise
             key={entries[index]}
-            review={review}
-            ply={entries[index]}
-            side={side}
+            puzzle={{
+              fen: review.positions[entries[index] - 1].fen,
+              side,
+              best: review.evaluations[entries[index] - 1].lines[0].moves[0],
+            }}
             onNext={() => setIndex(index + 1)}
           />
         </>
@@ -89,20 +96,65 @@ export function Practice({
   )
 }
 
+export function SavedPractice({
+  entries,
+  onClose,
+}: {
+  entries: PracticePuzzle[]
+  onClose: () => void
+}) {
+  const [index, setIndex] = useState(0)
+  const puzzle = entries[index]
+  return (
+    <section className="panel space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">
+          {translate('ฝึกตาที่บันทึกไว้', 'Practice saved mistakes')}
+        </h2>
+        <button className="control" onClick={onClose}>
+          {translate('กลับไปหน้ารีวิว', 'Back to review')}
+        </button>
+      </div>
+      {puzzle ? (
+        <>
+          <p>
+            {index + 1} / {entries.length} ·{' '}
+            {puzzle.side === 'w'
+              ? translate('ขาวเดิน', 'White to move')
+              : translate('ดำเดิน', 'Black to move')}
+          </p>
+          <Exercise
+            key={puzzleId(puzzle)}
+            puzzle={puzzle}
+            onNext={() => setIndex(index + 1)}
+          />
+        </>
+      ) : (
+        <p>
+          {translate(
+            'ฝึกครบแล้ว ข้อที่ยังตอบไม่ได้จะอยู่ในชุดฝึกครั้งถัดไป',
+            'Practice complete. Unsolved puzzles stay in the queue.',
+          )}
+        </p>
+      )}
+    </section>
+  )
+}
+
 function Exercise({
-  review,
-  ply,
-  side,
+  puzzle,
   onNext,
 }: {
-  review: GameReview
-  ply: number
-  side: Color
+  puzzle: PracticePuzzle
   onNext: () => void
 }) {
-  const fen = review.positions[ply - 1].fen
+  const { fen, side, best } = puzzle
   const game = new Chess(fen)
-  const best = review.evaluations[ply - 1].lines[0].moves[0]
+  const [missed, setMissed] = useState(false)
+  const [storageFailed, setStorageFailed] = useState(false)
+  function save(keep: boolean) {
+    if (!updatePracticeQueue(puzzle, keep)) setStorageFailed(true)
+  }
   const from = best.uci.slice(0, 2) as Square
   const to = best.uci.slice(2, 4) as Square
   const [selected, setSelected] = useState<Square>()
@@ -125,6 +177,12 @@ function Exercise({
     const move = legal.find((candidate) => candidate.promotion === piece)
     if (!move) return false
     const correct = move.lan === best.uci
+    if (!correct) {
+      setMissed(true)
+      save(true)
+    } else if (!missed && !hint) {
+      save(false)
+    }
     setState(correct ? 'correct' : 'wrong')
     setPromotion(undefined)
     setSelected(undefined)
@@ -195,6 +253,14 @@ function Exercise({
                     'Click a piece and destination, or drag it',
                   )}
       </p>
+      {storageFailed && (
+        <p role="status">
+          {translate(
+            'บันทึกชุดฝึกในเบราว์เซอร์ไม่ได้',
+            'Could not save the practice queue in this browser.',
+          )}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <button
           className="control"
@@ -208,6 +274,7 @@ function Exercise({
           disabled={done}
           onClick={() => {
             setPromotion(undefined)
+            save(true)
             setState('reveal')
           }}
         >
