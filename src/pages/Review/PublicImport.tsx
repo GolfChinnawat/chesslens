@@ -179,7 +179,10 @@ export function PublicImport({
             </span>
           </label>
         )}
-        <button className="control primary-control" type="submit">
+        <button
+          className="control primary-control self-start justify-self-start"
+          type="submit"
+        >
           {translate('ค้นหาเกม', 'Find games')}
         </button>
       </fieldset>
