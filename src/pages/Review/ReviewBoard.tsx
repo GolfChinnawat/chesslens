@@ -1,3 +1,4 @@
+import { useCompactReview } from './useCompactReview'
 import { pgnHeader } from '../../lib/pgn-display'
 import { createReviewLink } from '../../analysis/review-link'
 import { translate } from '../../i18n/locale'
@@ -52,6 +53,7 @@ export function ReviewBoard({
   onOpenPracticeQueue?: () => void
   analyzing?: boolean
 }) {
+  const compact = useCompactReview()
   const layout = useRef<HTMLDivElement>(null)
   const boardRow = useRef<HTMLDivElement>(null)
   const [modeControls, setModeControls] = useState<HTMLDivElement | null>(null)
@@ -242,6 +244,58 @@ export function ReviewBoard({
     values.length
       ? (values.reduce((a, b) => a + b, 0) / values.length).toFixed(1) + '%'
       : '—'
+  function selectMove(index: number) {
+    changePly(index)
+    const row = boardRow.current
+    if (compact && row && row.getBoundingClientRect().top < 0) {
+      row.scrollIntoView({ block: 'start' })
+    }
+  }
+
+  const moveList = (
+    <section className="panel">
+      <h3 className="mb-2 font-semibold">{t.moves}</h3>
+      <ol className="flex max-h-28 lg:max-h-52 flex-wrap gap-1 overflow-auto">
+        <li>
+          <button
+            className="control aria-current:border-accent"
+            aria-current={ply === 0}
+            onClick={() => selectMove(0)}
+          >
+            {t.start}
+          </button>
+        </li>
+        {review.positions.map(
+          ({ move }, index) =>
+            move && (
+              <li key={index}>
+                <button
+                  className="control inline-flex items-center gap-1 font-mono aria-current:bg-accent aria-current:text-canvas"
+                  aria-current={ply === index}
+                  onClick={() => selectMove(index)}
+                >
+                  {classification.grades[index] && (
+                    <GradeIcon kind={classification.grades[index].kind} />
+                  )}
+                  {move.number}
+                  {move.color === 'w' ? '.' : '…'} {move.san}
+                  {classification.grades[index] && (
+                    <span className="ml-1 font-sans font-semibold">
+                      {
+                        labels.grade[
+                          classification.grades[index].kind
+                        ].split(' · ')[0]
+                      }
+                    </span>
+                  )}
+                </button>
+              </li>
+            ),
+        )}
+      </ol>
+    </section>
+  )
+
   if (practice)
     return (
       <Practice
@@ -438,6 +492,7 @@ export function ReviewBoard({
               color={flipped ? 'b' : 'w'}
               name={flipped ? Black : White}
             />
+            {compact && moveList}
             <div className="mt-3 flex flex-wrap gap-2">
               <button
                 className="control"
@@ -785,47 +840,7 @@ export function ReviewBoard({
                 <DeepAnalysis key={boardPly} review={review} ply={boardPly} />
               )}
           </section>
-          <section className="panel">
-            <h3 className="mb-2 font-semibold">{t.moves}</h3>
-            <ol className="flex max-h-52 flex-wrap gap-1 overflow-auto">
-              <li>
-                <button
-                  className="control aria-current:border-accent"
-                  aria-current={ply === 0}
-                  onClick={() => changePly(0)}
-                >
-                  {t.start}
-                </button>
-              </li>
-              {review.positions.map(
-                ({ move }, index) =>
-                  move && (
-                    <li key={index}>
-                      <button
-                        className="control inline-flex items-center gap-1 font-mono aria-current:bg-accent aria-current:text-canvas"
-                        aria-current={ply === index}
-                        onClick={() => changePly(index)}
-                      >
-                        {classification.grades[index] && (
-                          <GradeIcon kind={classification.grades[index].kind} />
-                        )}
-                        {move.number}
-                        {move.color === 'w' ? '.' : '…'} {move.san}
-                        {classification.grades[index] && (
-                          <span className="ml-1 font-sans font-semibold">
-                            {
-                              labels.grade[
-                                classification.grades[index].kind
-                              ].split(' · ')[0]
-                            }
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  ),
-              )}
-            </ol>
-          </section>
+          {!compact && moveList}
         </aside>
       </div>
     </article>
