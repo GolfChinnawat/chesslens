@@ -35,6 +35,12 @@ const links = [
   },
 ] as const
 
+function withLanguage(href: string) {
+  const requested = new URLSearchParams(window.location.search).get('lang')
+  if (requested !== 'en' && requested !== 'th') return href
+  return href + (href.includes('?') ? '&' : '?') + 'lang=' + requested
+}
+
 export function SiteNav({
   current,
 }: {
@@ -44,7 +50,7 @@ export function SiteNav({
     <header className="mx-auto w-full max-w-[79rem] px-4 pt-3 sm:px-8">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line pb-3">
         <a
-          href="./"
+          href={withLanguage('./')}
           className="text-xl font-extrabold text-accent hover:underline"
         >
           ChessLens
@@ -75,7 +81,7 @@ export function SiteNav({
             .map(({ page, href, label }) => (
               <a
                 key={page}
-                href={href}
+                href={withLanguage(href)}
                 aria-current={page === current ? 'page' : undefined}
                 className="inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-semibold whitespace-nowrap text-muted hover:bg-raised hover:text-accent aria-[current=page]:bg-accent aria-[current=page]:text-canvas aria-[current=page]:hover:bg-accent aria-[current=page]:hover:text-canvas"
               >

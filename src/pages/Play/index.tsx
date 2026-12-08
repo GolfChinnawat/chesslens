@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { Color, Move } from 'chess.js'
 import { CapturedPieces } from '../../components/CapturedPieces'
 import { MatchResult } from '../../components/MatchResult'
+import { MoveInput } from '../../components/MoveInput'
 import { PlayBoard } from '../../components/play-board'
 import { botLevels, isBotLevel } from '../../engine/bot-levels'
 import { playMessages as text } from '../../i18n'
@@ -168,6 +169,7 @@ export function PlayPage() {
             <p role="status" className="font-semibold text-accent">
               {status}
             </p>
+            <MoveInput fen={fen} canMove={canMove} play={playMove} />
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {outcome && (
                 <MatchResult

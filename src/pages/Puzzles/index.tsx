@@ -14,6 +14,7 @@ import {
 } from '../../store/puzzle-library'
 import { pgnHeader } from '../../lib/pgn-display'
 import { useMateLine } from './useMateLine'
+import { MoveInput, type MoveInputValue } from '../../components/MoveInput'
 import { PlayBoard } from '../../components/play-board'
 import { localReviews } from '../../store/review-cache'
 import type { GameReview } from '../../types/review'
@@ -226,7 +227,7 @@ export default function PuzzlesPage() {
       >
         <div className="flex flex-wrap gap-2">
           <button
-            className="control"
+            className="control primary-control"
             disabled={!!progress}
             aria-pressed={mode === 'daily'}
             onClick={() => startSet('daily')}
@@ -300,7 +301,7 @@ export default function PuzzlesPage() {
             </select>
           </label>
           <button
-            className="control primary-control"
+            className="control"
             disabled={!!progress}
             onClick={() => void generate()}
           >
@@ -380,8 +381,9 @@ function PuzzleBoard({
     'start',
   )
   const next = moves[step]
-  const done = state === 'solved' || state === 'reveal'
-  const replying = !done && step % 2 === 1
+  const revealing = state === 'reveal' && !!next
+  const done = state === 'solved' || (state === 'reveal' && !next)
+  const replying = !done && !revealing && step % 2 === 1
   const lastMove = moves[step - 1]
   const fen = lastMove?.after ?? puzzle.fen
   const game = useMemo(() => new Chess(fen), [fen])
@@ -394,12 +396,40 @@ function PuzzleBoard({
   const solution = moves.map((move) => move.san).join(' ')
 
   useEffect(() => {
-    if (!replying) return
-    const timer = window.setTimeout(() => setStep((ply) => ply + 1), 260)
+    if (!replying && !revealing) return
+    const timer = window.setTimeout(
+      () => setStep((ply) => ply + 1),
+      revealing ? 650 : 260,
+    )
     return () => window.clearTimeout(timer)
-  }, [replying])
+  }, [replying, revealing, step])
+
+  function playSolution() {
+    setStep(0)
+    setState('reveal')
+  }
+
+  const canMove = !done && !replying && !revealing && !!next
+
+  function play({ from, to, promotion }: MoveInputValue) {
+    if (!canMove || !next) return false
+    if (from + to + (promotion ?? '') !== next.lan) {
+      setState('retry')
+      return false
+    }
+    setStep(step + 1)
+    setState(step + 1 === moves.length ? 'solved' : 'start')
+    return true
+  }
 
   function status() {
+    if (revealing)
+      return translate(
+        'กำลังเล่นเฉลย {0}/{1}',
+        'Playing solution {0}/{1}',
+        step,
+        moves.length,
+      )
     if (done)
       return (
         (state === 'solved'
@@ -434,16 +464,8 @@ function PuzzleBoard({
           fen={fen}
           orientation={orientation}
           lastMove={lastMove}
-          canMove={!done && !replying && !!next}
-          play={({ from, to, promotion }) => {
-            if (!next || from + to + (promotion ?? '') !== next.lan) {
-              setState('retry')
-              return false
-            }
-            setStep(step + 1)
-            setState(step + 1 === moves.length ? 'solved' : 'start')
-            return true
-          }}
+          canMove={canMove}
+          play={play}
         />
       </div>
       <div className="panel space-y-3">
@@ -452,6 +474,9 @@ function PuzzleBoard({
           {puzzleThemes[puzzle.theme]}
         </h2>
         <p role="status">{status()}</p>
+        {!done && !revealing && line !== 'error' && (
+          <MoveInput fen={fen} canMove={canMove} play={play} />
+        )}
         <div className="flex flex-wrap gap-2">
           {done ? (
             <>
@@ -459,6 +484,9 @@ function PuzzleBoard({
                 {number === total
                   ? translate('จบชุดฝึก', 'Finish practice')
                   : translate('ข้อถัดไป', 'Next puzzle')}
+              </button>
+              <button className="control" onClick={playSolution}>
+                {translate('ดูเฉลยอีกครั้ง', 'Replay solution')}
               </button>
               {'review' in puzzle ? (
                 <button
@@ -488,16 +516,15 @@ function PuzzleBoard({
               </button>
             </>
           ) : (
-            <button
-              className="control"
-              disabled={!next || replying}
-              onClick={() => {
-                setStep(moves.length)
-                setState('reveal')
-              }}
-            >
-              {translate('ดูเฉลย', 'Show solution')}
-            </button>
+            !revealing && (
+              <button
+                className="control"
+                disabled={!next || replying}
+                onClick={playSolution}
+              >
+                {translate('ดูเฉลย', 'Show solution')}
+              </button>
+            )
           )}
         </div>
       </div>

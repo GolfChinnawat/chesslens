@@ -6,7 +6,7 @@ const files = new Set(assets.map((path) => new URL(path, scope).href))
 const home = new URL(shell, scope).href
 const assetsPath = new URL('assets/', scope).pathname
 const indexPath = new URL('index.html', scope).pathname
-const routeKeys = new Set(['view', 'room', 'online'])
+const routeKeys = new Set(['view', 'room', 'online', 'lang', 'source'])
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
