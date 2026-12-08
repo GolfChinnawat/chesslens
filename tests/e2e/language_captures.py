@@ -10,7 +10,6 @@ root = os.environ.get("CHESSLENS_TEST_URL", "http://127.0.0.1:4188/chesslens/")
 views = {
     "play": "Play Bot",
     "review": "Game Review",
-    "opening": "Openings",
     "puzzles": "Puzzles",
     "online": "Play a Friend",
     "account": "Account",

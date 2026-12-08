@@ -1,6 +1,5 @@
 import { changeLocale, locale, translate } from '../i18n/locale'
 import { onlineEnabled } from '../pages/Online/feature'
-import { openingTrainerEnabled } from '../pages/Opening/feature'
 import { puzzlesEnabled } from '../pages/Puzzles/feature'
 
 const links = [
@@ -15,12 +14,6 @@ const links = [
     href: '?view=review',
     label: translate('รีวิวเกม', 'Game Review'),
     enabled: true,
-  },
-  {
-    page: 'opening',
-    href: '?view=opening',
-    label: translate('ฝึกเปิดเกม', 'Openings'),
-    enabled: openingTrainerEnabled,
   },
   {
     page: 'puzzles',

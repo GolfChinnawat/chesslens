@@ -1,7 +1,6 @@
 import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { PlayPage, SmokeTestPage } from './pages'
-import { openingTrainerEnabled } from './pages/Opening/feature'
 import { puzzlesEnabled } from './pages/Puzzles/feature'
 import { onlineEnabled } from './pages/Online/feature'
 import { SiteNav } from './components/SiteNav'
@@ -16,7 +15,6 @@ document.title = translate(
 )
 
 const AccountPage = lazy(() => import('./pages/Account'))
-const OpeningPage = lazy(() => import('./pages/Opening'))
 const PuzzlesPage = lazy(() => import('./pages/Puzzles'))
 const OnlinePage = lazy(() => import('./pages/Online'))
 const ReviewPage = lazy(() => import('./pages/Review'))
@@ -29,7 +27,6 @@ const pages = {
   review: ReviewPage,
   smoke: SmokeTestPage,
   account: AccountPage,
-  ...(openingTrainerEnabled && { opening: OpeningPage }),
   ...(puzzlesEnabled && { puzzles: PuzzlesPage }),
   ...(onlineEnabled && { online: OnlinePage }),
 }
