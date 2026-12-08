@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Chess } from 'chess.js'
+import { checkmateLine } from '../src/analysis/puzzle-mate'
 import { masterPuzzles } from '../src/analysis/master-puzzles'
 import {
   dailyPuzzles,
@@ -28,6 +29,9 @@ it('places each master position and solution at the cited game ply', () => {
     expect(move.before).toBe(puzzle.fen)
     expect(move.lan).toBe(puzzle.solution)
     expect(game.isCheckmate()).toBe(true)
+    expect(
+      checkmateLine(puzzle.fen, puzzle.mateLine ?? [])?.length,
+    ).toBeGreaterThan(1)
   }
 })
 
@@ -56,4 +60,13 @@ it('keeps one copy of a puzzle and can reopen it without the source review cache
   expect(readPuzzleLibrary()).toMatchObject([
     { ...puzzle, source: { pgn: source.pgn, ply: source.ply } },
   ])
+})
+
+it('rejects incomplete and illegal mate lines and recognizes a legacy mate in one', () => {
+  const [opera] = masterPuzzles
+  expect(checkmateLine(opera.fen, [opera.solution])).toBeUndefined()
+  expect(checkmateLine(opera.fen, [opera.solution, 'a1a8'])).toBeUndefined()
+  const ending = checkmateLine(opera.fen, opera.mateLine ?? [])?.at(-1)
+  expect(ending).toBeDefined()
+  expect(checkmateLine(ending!.before, [ending!.lan])?.[0].san).toBe('Rd8#')
 })

@@ -19,6 +19,7 @@ export type PuzzleCandidate = {
 export type Puzzle = PuzzleCandidate & {
   theme: keyof typeof puzzleThemes
   solution: string
+  mateLine?: string[]
   san: string
 }
 
@@ -77,7 +78,7 @@ export function qualifyPuzzle(
   if (runnerUp.kind === 'mate' && runnerUp.value > 0) return
   if (best.score.kind === 'mate') {
     if (best.score.value > 0)
-      return { ...candidate, theme: 'mate', solution, san }
+      return { ...candidate, theme: 'mate', solution, san, mateLine: best.pv }
     return
   }
   if (

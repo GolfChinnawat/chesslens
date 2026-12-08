@@ -58,6 +58,13 @@ export const masterPuzzles: LibraryPuzzle[] = games.map(
       fen: move.before,
       theme: 'mate',
       solution: move.lan,
+      // Use the shorter engine line in the King Hunt after the historical first move.
+      mateLine:
+        id === 'king-hunt'
+          ? 'h5h7 g8h7 e4f6 h7h6 e5g4 h6g5 h2h4 g5f4 g2g3 f4f3 e1g1 e7c5 g4h2'.split(
+              ' ',
+            )
+          : history.slice(ply - 1).map((entry) => entry.lan),
       san: move.san,
     }
   },

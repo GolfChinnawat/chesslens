@@ -7,7 +7,7 @@ const limit = 120
 
 export type LibraryPuzzle = Pick<
   Puzzle,
-  'fen' | 'theme' | 'solution' | 'san'
+  'fen' | 'theme' | 'solution' | 'san' | 'mateLine'
 > & {
   source: {
     id: string
@@ -67,23 +67,26 @@ export function readPuzzleLibrary(): LibraryPuzzle[] {
 
 export async function savePuzzles(puzzles: Puzzle[]) {
   const entries = await Promise.all(
-    puzzles.map(async ({ review, ply, fen, theme, solution, san }) => {
-      const { game } = review
-      const id = await reviewKey(game, 12)
-      return {
-        fen,
-        theme,
-        solution,
-        san,
-        source: {
-          id,
-          pgn: game.pgn,
-          ply,
-          white: game.headers.White,
-          black: game.headers.Black,
-        },
-      }
-    }),
+    puzzles.map(
+      async ({ review, ply, fen, theme, solution, san, mateLine }) => {
+        const { game } = review
+        const id = await reviewKey(game, 12)
+        return {
+          fen,
+          theme,
+          solution,
+          san,
+          mateLine,
+          source: {
+            id,
+            pgn: game.pgn,
+            ply,
+            white: game.headers.White,
+            black: game.headers.Black,
+          },
+        }
+      },
+    ),
   )
   const unique = new Map<string, LibraryPuzzle>()
   for (const puzzle of [...entries, ...readPuzzleLibrary()]) {

@@ -13,6 +13,7 @@ import {
   type LibraryPuzzle,
 } from '../../store/puzzle-library'
 import { pgnHeader } from '../../lib/pgn-display'
+import { useMateLine } from './useMateLine'
 import { PlayBoard } from '../../components/play-board'
 import { localReviews } from '../../store/review-cache'
 import type { GameReview } from '../../types/review'
@@ -363,25 +364,64 @@ function PuzzleBoard({
   showSource: boolean
   sourceUrl?: string
 }) {
-  const game = useMemo(() => new Chess(puzzle.fen), [puzzle.fen])
+  const isMate = puzzle.theme === 'mate'
+  const { line, retry } = useMateLine(isMate ? puzzle : undefined)
+  const moves = useMemo(
+    () =>
+      isMate
+        ? Array.isArray(line)
+          ? line
+          : []
+        : [new Chess(puzzle.fen).move(puzzle.solution)],
+    [isMate, line, puzzle],
+  )
+  const [step, setStep] = useState(0)
   const [state, setState] = useState<'start' | 'retry' | 'solved' | 'reveal'>(
     'start',
   )
+  const next = moves[step]
   const done = state === 'solved' || state === 'reveal'
+  const replying = !done && step % 2 === 1
+  const lastMove = moves[step - 1]
+  const fen = lastMove?.after ?? puzzle.fen
+  const game = useMemo(() => new Chess(fen), [fen])
+  const orientation = puzzle.fen.split(' ')[1] === 'b' ? 'b' : 'w'
   const side =
-    game.turn() === 'w' ? translate('ขาว', 'White') : translate('ดำ', 'Black')
-  const prompt =
-    'source' in puzzle &&
-    masterPuzzles.some((item) => item.source.id === puzzle.source.id)
-      ? translate(
-          'หาวิธีรุกฆาตที่เร็วที่สุดให้ฝ่าย{0}',
-          'Find the fastest checkmate for {0}',
-          side,
-        )
-      : translate('หาตาที่ดีที่สุดของฝ่าย{0}', 'Find the best move for {0}', side)
-  const fen = done
-    ? new Chess(puzzle.fen).move(puzzle.solution).after
-    : puzzle.fen
+    orientation === 'w' ? translate('ขาว', 'White') : translate('ดำ', 'Black')
+  const prompt = isMate
+    ? translate('หาวิธีรุกฆาตให้ฝ่าย{0}', 'Find checkmate for {0}', side)
+    : translate('หาตาที่ดีที่สุดของฝ่าย{0}', 'Find the best move for {0}', side)
+  const solution = moves.map((move) => move.san).join(' ')
+
+  useEffect(() => {
+    if (!replying) return
+    const timer = window.setTimeout(() => setStep((ply) => ply + 1), 260)
+    return () => window.clearTimeout(timer)
+  }, [replying])
+
+  function status() {
+    if (done)
+      return (
+        (state === 'solved'
+          ? translate('ถูกต้อง · ', 'Correct · ')
+          : translate('เฉลย · ', 'Solution · ')) + solution
+      )
+    if (line === 'error')
+      return translate(
+        'โหลดแนวรุกฆาตไม่สำเร็จ',
+        'Could not load the checkmate line',
+      )
+    if (!next)
+      return translate('กำลังเตรียมแนวรุกฆาต…', 'Preparing the checkmate line…')
+    if (replying) return translate('คู่แข่งกำลังตอบ…', 'Opponent is responding…')
+    if (state === 'retry') return translate('ลองอีกครั้ง', 'Try again')
+    if (step)
+      return translate(
+        'ถูกต้อง เดินต่อจนรุกฆาต',
+        'Correct. Keep going to checkmate.',
+      )
+    return prompt
+  }
 
   return (
     <section
@@ -392,12 +432,17 @@ function PuzzleBoard({
         <PlayBoard
           game={game}
           fen={fen}
-          orientation={game.turn()}
-          canMove={!done}
+          orientation={orientation}
+          lastMove={lastMove}
+          canMove={!done && !replying && !!next}
           play={({ from, to, promotion }) => {
-            const correct = from + to + (promotion ?? '') === puzzle.solution
-            setState(correct ? 'solved' : 'retry')
-            return correct
+            if (!next || from + to + (promotion ?? '') !== next.lan) {
+              setState('retry')
+              return false
+            }
+            setStep(step + 1)
+            setState(step + 1 === moves.length ? 'solved' : 'start')
+            return true
           }}
         />
       </div>
@@ -406,15 +451,7 @@ function PuzzleBoard({
           {translate('ข้อ', 'Puzzle')} {number} / {total} ·{' '}
           {puzzleThemes[puzzle.theme]}
         </h2>
-        <p role="status">
-          {state === 'start'
-            ? prompt
-            : state === 'retry'
-              ? translate('ลองอีกครั้ง', 'Try again')
-              : (state === 'solved'
-                  ? translate('ถูกต้อง · ', 'Correct · ')
-                  : translate('เฉลย · ', 'Solution · ')) + puzzle.san}
-        </p>
+        <p role="status">{status()}</p>
         <div className="flex flex-wrap gap-2">
           {done ? (
             <>
@@ -441,8 +478,24 @@ function PuzzleBoard({
                 )
               )}
             </>
+          ) : line === 'error' ? (
+            <>
+              <button className="control" onClick={retry}>
+                {translate('ลองโหลดอีกครั้ง', 'Retry loading')}
+              </button>
+              <button className="control" onClick={onNext}>
+                {translate('ข้ามข้อนี้', 'Skip puzzle')}
+              </button>
+            </>
           ) : (
-            <button className="control" onClick={() => setState('reveal')}>
+            <button
+              className="control"
+              disabled={!next || replying}
+              onClick={() => {
+                setStep(moves.length)
+                setState('reveal')
+              }}
+            >
               {translate('ดูเฉลย', 'Show solution')}
             </button>
           )}
