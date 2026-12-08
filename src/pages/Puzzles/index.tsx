@@ -1,15 +1,19 @@
-import { translate } from '../../i18n/locale'
+import { locale, translate } from '../../i18n/locale'
 import { Chess } from 'chess.js'
 import { lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { puzzleThemes, type Puzzle } from '../../analysis/puzzles'
+import { generatePuzzles } from '../../analysis/generate-puzzles'
+import { masterPuzzles } from '../../analysis/master-puzzles'
+import { createReviewLink } from '../../analysis/review-link'
 import {
-  puzzleCandidates,
-  puzzleDepth,
-  puzzleThemes,
-  qualifyPuzzle,
-  type Puzzle,
-} from '../../analysis/puzzles'
+  dailyPuzzles,
+  puzzleId,
+  readPuzzleLibrary,
+  savePuzzles,
+  type LibraryPuzzle,
+} from '../../store/puzzle-library'
+import { pgnHeader } from '../../lib/pgn-display'
 import { PlayBoard } from '../../components/play-board'
-import { StockfishEngine } from '../../engine'
 import { localReviews } from '../../store/review-cache'
 import type { GameReview } from '../../types/review'
 
@@ -45,9 +49,40 @@ async function loadCloudReviews(signal: AbortSignal) {
   })
 }
 
+type PlayablePuzzle = Puzzle | LibraryPuzzle
+
+function originalGameLink(puzzle: LibraryPuzzle) {
+  try {
+    const link = new URL(
+      createReviewLink(
+        window.location.href,
+        puzzle.source.pgn,
+        puzzle.source.ply - 1,
+      ),
+    )
+    link.searchParams.set('lang', locale)
+    return link.href
+  } catch {
+    return undefined
+  }
+}
+
 export default function PuzzlesPage() {
   const [side, setSide] = useState('both')
-  const [puzzles, setPuzzles] = useState<Puzzle[]>([])
+  const [saved, setSaved] = useState(readPuzzleLibrary)
+  const [source, setSource] = useState(
+    () => new URLSearchParams(window.location.search).get('source') ?? '',
+  )
+  const [puzzles, setPuzzles] = useState<PlayablePuzzle[]>(() =>
+    source ? saved.filter((puzzle) => puzzle.source.id === source) : [],
+  )
+  const [round, setRound] = useState(0)
+  const [mode, setMode] = useState<'daily' | 'masters' | 'saved' | 'generate'>(
+    source ? 'saved' : 'generate',
+  )
+  const sources = Array.from(
+    new Map(saved.map((puzzle) => [puzzle.source.id, puzzle.source])).values(),
+  )
   const [index, setIndex] = useState(0)
   const [message, setMessage] = useState('')
   const [progress, setProgress] = useState('')
@@ -68,7 +103,7 @@ export default function PuzzlesPage() {
     const controller = new AbortController()
     active.current = controller
     const { signal } = controller
-    const engine = new StockfishEngine()
+    setMode('generate')
     setProgress(translate('กำลังโหลดเกมที่เคยรีวิว…', 'Loading reviewed games…'))
     setMessage('')
     setShowSource(false)
@@ -89,27 +124,32 @@ export default function PuzzlesPage() {
       }
       signal.throwIfAborted()
       const reviews = [...localReviews(), ...cloud]
-      const candidates = puzzleCandidates(reviews, side)
-      const results: Puzzle[] = []
-      for (const [i, candidate] of candidates.entries()) {
+      const results = await generatePuzzles(reviews, side, signal, (i, total) =>
         setProgress(
-          translate('Stockfish กำลังตรวจ ', 'Stockfish is checking ') +
-            (i + 1) +
-            ' / ' +
-            candidates.length +
-            translate(' ตำแหน่ง', ' position(s)'),
-        )
-        const result = await engine.analyze(candidate.fen, {
-          depth: puzzleDepth,
-          multiPV: 2,
-          signal,
-        })
-        const verified = qualifyPuzzle(candidate, result)
-        if (verified) results.push(verified)
-        if (results.length >= 8) break
-      }
-      signal.throwIfAborted()
+          translate(
+            'กำลังตรวจตำแหน่ง {0}/{1}',
+            'Checking position {0}/{1}',
+            i,
+            total,
+          ),
+        ),
+      )
       setPuzzles(results)
+      setRound((number) => number + 1)
+      if (results.length) {
+        try {
+          await savePuzzles(results)
+          if (!signal.aborted) setSaved(readPuzzleLibrary())
+        } catch {
+          if (!signal.aborted)
+            setMessage(
+              translate(
+                'เล่นชุดนี้ได้ แต่บันทึกลงเครื่องไม่สำเร็จ',
+                'You can play this set, but it could not be saved on this device.',
+              ),
+            )
+        }
+      }
       if (!results.length)
         setMessage((previous) =>
           [
@@ -138,7 +178,6 @@ export default function PuzzlesPage() {
               ),
         )
     } finally {
-      engine.destroy()
       if (active.current === controller) {
         active.current = null
         setProgress('')
@@ -146,13 +185,93 @@ export default function PuzzlesPage() {
     }
   }
 
+  function startSet(
+    nextMode: 'daily' | 'masters' | 'saved',
+    nextSource = source,
+  ) {
+    setMode(nextMode)
+    setRound((number) => number + 1)
+    setIndex(0)
+    setShowSource(false)
+    setMessage('')
+    const selected =
+      nextMode === 'daily'
+        ? dailyPuzzles(masterPuzzles)
+        : nextMode === 'masters'
+          ? masterPuzzles
+          : saved.filter(
+              (puzzle) => !nextSource || puzzle.source.id === nextSource,
+            )
+    setPuzzles(selected)
+    if (!selected.length)
+      setMessage(
+        translate(
+          'ยังไม่มีโจทย์ที่บันทึกไว้ ลองสร้างจากหน้ารีวิวเกม',
+          'No saved puzzles yet. Create puzzles from Game Review.',
+        ),
+      )
+  }
+
   return (
     <main className="mx-auto max-w-6xl space-y-4 px-4 py-5 sm:px-8">
       <header className="space-y-3 mb-4">
         <h1 className="text-2xl font-semibold sm:text-3xl">
-          {translate('โจทย์จากเกมของคุณ', 'Puzzles from your games')}
+          {translate('โจทย์หมากรุก', 'Chess puzzles')}
         </h1>
       </header>
+      <section
+        className="panel space-y-3"
+        aria-label={translate('ชุดโจทย์', 'Puzzle sets')}
+      >
+        <div className="flex flex-wrap gap-2">
+          <button
+            className="control"
+            disabled={!!progress}
+            aria-pressed={mode === 'daily'}
+            onClick={() => startSet('daily')}
+          >
+            {translate('โจทย์ประจำวัน', 'Daily puzzles')}
+          </button>
+          <button
+            className="control"
+            disabled={!!progress}
+            aria-pressed={mode === 'masters'}
+            onClick={() => startSet('masters')}
+          >
+            {translate('เกมผู้เล่นระดับสูง', 'Master games')}
+          </button>
+          <button
+            className="control"
+            disabled={!!progress}
+            aria-pressed={mode === 'saved'}
+            onClick={() => startSet('saved')}
+          >
+            {translate('โจทย์ที่บันทึกไว้', 'Saved puzzles')} ({saved.length})
+          </button>
+        </div>
+        {mode === 'saved' && sources.length > 0 && (
+          <label className="text-sm">
+            {translate('กรองตามเกม', 'Filter by game')}{' '}
+            <select
+              className="control"
+              value={source}
+              onChange={(event) => {
+                setSource(event.target.value)
+                startSet('saved', event.target.value)
+              }}
+            >
+              <option value="">{translate('ทุกเกม', 'All games')}</option>
+              {sources.map((game, index) => (
+                <option key={game.id} value={game.id}>
+                  {index + 1}.{' '}
+                  {pgnHeader(game.white) ?? translate('ขาว', 'White')} —{' '}
+                  {pgnHeader(game.black) ?? translate('ดำ', 'Black')}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </section>
       <section className="panel space-y-3">
         <h2 className="font-semibold">
           {translate('สร้างชุดโจทย์', 'Create a puzzle set')}
@@ -196,7 +315,7 @@ export default function PuzzlesPage() {
       </section>
       {puzzle && (
         <PuzzleBoard
-          key={index}
+          key={`${round}:${index}:${puzzleId(puzzle)}`}
           puzzle={puzzle}
           number={index + 1}
           total={puzzles.length}
@@ -206,6 +325,7 @@ export default function PuzzlesPage() {
           }}
           onSource={() => setShowSource(!showSource)}
           showSource={showSource}
+          sourceUrl={'source' in puzzle ? originalGameLink(puzzle) : undefined}
         />
       )}
       {!puzzle && puzzles.length > 0 && (
@@ -219,7 +339,7 @@ export default function PuzzlesPage() {
           </button>
         </section>
       )}
-      {puzzle && showSource && (
+      {puzzle && 'review' in puzzle && showSource && (
         <SourceReview review={puzzle.review} initialPly={puzzle.ply} />
       )}
     </main>
@@ -233,19 +353,32 @@ function PuzzleBoard({
   onNext,
   onSource,
   showSource,
+  sourceUrl,
 }: {
-  puzzle: Puzzle
+  puzzle: PlayablePuzzle
   number: number
   total: number
   onNext: () => void
   onSource: () => void
   showSource: boolean
+  sourceUrl?: string
 }) {
   const game = useMemo(() => new Chess(puzzle.fen), [puzzle.fen])
   const [state, setState] = useState<'start' | 'retry' | 'solved' | 'reveal'>(
     'start',
   )
   const done = state === 'solved' || state === 'reveal'
+  const side =
+    game.turn() === 'w' ? translate('ขาว', 'White') : translate('ดำ', 'Black')
+  const prompt =
+    'source' in puzzle &&
+    masterPuzzles.some((item) => item.source.id === puzzle.source.id)
+      ? translate(
+          'หาวิธีรุกฆาตที่เร็วที่สุดให้ฝ่าย{0}',
+          'Find the fastest checkmate for {0}',
+          side,
+        )
+      : translate('หาตาที่ดีที่สุดของฝ่าย{0}', 'Find the best move for {0}', side)
   const fen = done
     ? new Chess(puzzle.fen).move(puzzle.solution).after
     : puzzle.fen
@@ -275,10 +408,7 @@ function PuzzleBoard({
         </h2>
         <p role="status">
           {state === 'start'
-            ? translate('หาตาที่ดีที่สุดของฝ่าย', 'Find the best move for ') +
-              (game.turn() === 'w'
-                ? translate('ขาว', 'White')
-                : translate('ดำ', 'Black'))
+            ? prompt
             : state === 'retry'
               ? translate('ลองอีกครั้ง', 'Try again')
               : (state === 'solved'
@@ -293,15 +423,23 @@ function PuzzleBoard({
                   ? translate('จบชุดฝึก', 'Finish practice')
                   : translate('ข้อถัดไป', 'Next puzzle')}
               </button>
-              <button
-                className="control"
-                aria-expanded={showSource}
-                onClick={onSource}
-              >
-                {showSource
-                  ? translate('ซ่อนเกมต้นฉบับ', 'Hide original game')
-                  : translate('เปิดเกมต้นฉบับ', 'Open original game')}
-              </button>
+              {'review' in puzzle ? (
+                <button
+                  className="control"
+                  aria-expanded={showSource}
+                  onClick={onSource}
+                >
+                  {showSource
+                    ? translate('ซ่อนเกมต้นฉบับ', 'Hide original game')
+                    : translate('เปิดเกมต้นฉบับ', 'Open original game')}
+                </button>
+              ) : (
+                sourceUrl && (
+                  <a className="control" href={sourceUrl}>
+                    {translate('เปิดเกมต้นฉบับ', 'Open original game')}
+                  </a>
+                )
+              )}
             </>
           ) : (
             <button className="control" onClick={() => setState('reveal')}>
