@@ -180,7 +180,7 @@ export function PublicImport({
           </label>
         )}
         <button
-          className="control primary-control self-start justify-self-start"
+          className="control primary-control col-span-full mt-1 justify-self-end"
           type="submit"
         >
           {translate('ค้นหาเกม', 'Find games')}
