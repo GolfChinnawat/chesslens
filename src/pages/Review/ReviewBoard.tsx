@@ -1,3 +1,9 @@
+import { ReviewMoveList } from './ReviewMoveList'
+import { ReviewPhaseSummary } from './ReviewPhaseSummary'
+import { EvalBar, PlayerStrip } from './ReviewBoardLabels'
+import { ReviewGraph } from './ReviewGraph'
+import { useReviewFit } from './useReviewFit'
+import { useReviewNavigation } from './useReviewNavigation'
 import { useCompactReview } from './useCompactReview'
 import { pgnHeader } from '../../lib/pgn-display'
 import { createReviewLink } from '../../analysis/review-link'
@@ -10,24 +16,14 @@ import { Practice } from './Practice'
 import { explainMove } from '../../analysis/move-coach'
 import { reviewSummary } from '../../analysis/review-summary'
 import { findOpening } from '../../analysis/openings'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Chessboard } from 'react-chessboard'
 import { Chess, type Square } from 'chess.js'
 import { CapturedPieces } from '../../components/CapturedPieces'
 import { countCaptures } from '../../lib/game'
-import {
-  Area,
-  AreaChart,
-  ReferenceDot,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
-import { evaluationScale, formatScore } from '../../analysis/score'
+import { formatScore } from '../../analysis/score'
 import { reviewText as t } from '../../i18n/review-th'
-import type { GameReview, PositionEval, ReviewScore } from '../../types/review'
+import type { GameReview, PositionEval } from '../../types/review'
 
 import { classifyReview, missedClasses } from '../../analysis/classify'
 import { classificationText as labels } from '../../i18n/classification-th'
@@ -54,12 +50,10 @@ export function ReviewBoard({
   analyzing?: boolean
 }) {
   const compact = useCompactReview()
-  const layout = useRef<HTMLDivElement>(null)
-  const boardRow = useRef<HTMLDivElement>(null)
   const [modeControls, setModeControls] = useState<HTMLDivElement | null>(null)
-  const [fit, setFit] = useState<{ board: number; sidebar: number }>()
   const [planning, setPlanning] = useState(false)
   const [practice, setPractice] = useState(false)
+  const { layout, boardRow, fit } = useReviewFit(practice, analyzing)
   const shareButton = useRef<HTMLButtonElement>(null)
   const [share, setShare] = useState<{ url?: string; copied: boolean }>()
   const [auto, setAuto] = useState(false)
@@ -113,77 +107,7 @@ export function ReviewBoard({
 
   const sound = useReviewSound(boardPly, review.positions[boardPly]?.move?.san)
 
-  useEffect(() => {
-    const container = layout.current
-    const row = boardRow.current
-    if (practice || !container || !row) return
-
-    function measure() {
-      if (!container || !row) return
-      const viewport = window.innerHeight
-      const sidebar = Math.floor(
-        viewport - container.getBoundingClientRect().top - window.scrollY - 16,
-      )
-      const board = Math.floor(
-        // Reserve space for the player label and navigation without measuring changing move details.
-        viewport - row.getBoundingClientRect().top - window.scrollY - 156,
-      )
-      const next =
-        window.matchMedia('(min-width: 1024px)').matches && board >= 230
-          ? { board, sidebar }
-          : undefined
-      setFit((current) =>
-        current?.board === next?.board && current?.sidebar === next?.sidebar
-          ? current
-          : next,
-      )
-    }
-
-    window.addEventListener('resize', measure)
-    measure()
-    return () => {
-      window.removeEventListener('resize', measure)
-    }
-  }, [practice, analyzing])
-
-  useEffect(() => {
-    if (!auto || practice || ply >= last) return
-    const timer = setTimeout(() => changePly(ply + 1), 1100)
-    return () => clearTimeout(timer)
-  }, [auto, practice, ply, last, changePly])
-
-  useEffect(() => {
-    if (practice) return
-    function navigate(event: KeyboardEvent) {
-      if (
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        !(event.target instanceof HTMLElement) ||
-        event.target.closest('input, textarea, select, [contenteditable]')
-      )
-        return
-      switch (event.key) {
-        case 'ArrowLeft':
-          changePly(Math.max(0, ply - 1))
-          break
-        case 'ArrowRight':
-          changePly(Math.min(last, ply + 1))
-          break
-        case 'Home':
-          changePly(0)
-          break
-        case 'End':
-          changePly(last)
-          break
-        default:
-          return
-      }
-      event.preventDefault()
-    }
-    window.addEventListener('keydown', navigate)
-    return () => window.removeEventListener('keydown', navigate)
-  }, [changePly, last, ply, practice])
+  useReviewNavigation({ auto, practice, ply, last, changePly })
 
   const arrows = (evaluation?.lines ?? [])
     .slice(0, retrying && !triedMove ? (showBest ? 1 : 0) : more ? 5 : 1)
@@ -208,11 +132,6 @@ export function ReviewBoard({
     top: `${(flipped ? rank : 7 - rank) * 12.5}%`,
   }
   const shade = { boxShadow: 'inset 0 0 0 100px #b9df4966' }
-  const chart = review.evaluations.map(({ score }, index) => ({
-    ply: index,
-    score: evaluationScale(score),
-    label: score ? formatScore(score) : '—',
-  }))
   async function sharePosition() {
     let url: string
     try {
@@ -240,10 +159,6 @@ export function ReviewBoard({
       if (found) return found
     }
   }, [boardPly, review.positions])
-  const average = (values: number[]) =>
-    values.length
-      ? (values.reduce((a, b) => a + b, 0) / values.length).toFixed(1) + '%'
-      : '—'
   function selectMove(index: number) {
     changePly(index)
     const row = boardRow.current
@@ -253,47 +168,12 @@ export function ReviewBoard({
   }
 
   const moveList = (
-    <section className="panel">
-      <h3 className="mb-2 font-semibold">{t.moves}</h3>
-      <ol className="flex max-h-28 lg:max-h-52 flex-wrap gap-1 overflow-auto">
-        <li>
-          <button
-            className="control aria-current:border-accent"
-            aria-current={ply === 0}
-            onClick={() => selectMove(0)}
-          >
-            {t.start}
-          </button>
-        </li>
-        {review.positions.map(
-          ({ move }, index) =>
-            move && (
-              <li key={index}>
-                <button
-                  className="control inline-flex items-center gap-1 font-mono aria-current:bg-accent aria-current:text-canvas"
-                  aria-current={ply === index}
-                  onClick={() => selectMove(index)}
-                >
-                  {classification.grades[index] && (
-                    <GradeIcon kind={classification.grades[index].kind} />
-                  )}
-                  {move.number}
-                  {move.color === 'w' ? '.' : '…'} {move.san}
-                  {classification.grades[index] && (
-                    <span className="ml-1 font-sans font-semibold">
-                      {
-                        labels.grade[
-                          classification.grades[index].kind
-                        ].split(' · ')[0]
-                      }
-                    </span>
-                  )}
-                </button>
-              </li>
-            ),
-        )}
-      </ol>
-    </section>
+    <ReviewMoveList
+      positions={review.positions}
+      grades={classification.grades}
+      ply={ply}
+      onSelectPly={selectMove}
+    />
   )
 
   if (practice)
@@ -668,129 +548,14 @@ export function ReviewBoard({
               />
             </div>
           )}
-          <section className="panel">
-            <h3 className="font-semibold">{t.graph}</h3>
-            <p className="text-sm text-secondary">{t.eval}</p>
-            <div className="mt-2 h-28 w-full min-w-0 sm:h-32">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart
-                  data={chart}
-                  margin={{ top: 8, right: 12, bottom: 2, left: 0 }}
-                  onClick={(state) => {
-                    if (typeof state?.activeTooltipIndex === 'number')
-                      changePly(state.activeTooltipIndex)
-                  }}
-                >
-                  <XAxis
-                    dataKey="ply"
-                    tick={{ fill: '#cbd5e1', fontSize: 11 }}
-                  />
-                  <YAxis
-                    domain={[-100, 100]}
-                    ticks={[-100, 0, 100]}
-                    width={38}
-                    tick={{ fill: '#cbd5e1', fontSize: 11 }}
-                  />
-                  <ReferenceLine y={0} stroke="#94a3b8" />
-                  {!triedMove && (
-                    <ReferenceLine x={boardPly} stroke="#f8fafc" />
-                  )}
-                  <Tooltip
-                    content={({ active, payload }) =>
-                      active && payload?.[0]?.payload ? (
-                        <div className="rounded bg-raised px-2 py-1 text-sm text-foreground">
-                          {t.ply(payload[0].payload.ply)} ·{' '}
-                          {payload[0].payload.label}
-                        </div>
-                      ) : null
-                    }
-                  />
-                  <Area
-                    type="linear"
-                    dataKey="score"
-                    stroke="var(--color-accent)"
-                    fill="var(--chart-fill)"
-                    baseValue={0}
-                    isAnimationActive={false}
-                  />
-                  {!triedMove && (
-                    <ReferenceDot
-                      x={boardPly}
-                      y={chart[boardPly].score ?? 0}
-                      r={4}
-                      fill="#f8fafc"
-                    />
-                  )}
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </section>
+          <ReviewGraph
+            evaluations={review.evaluations}
+            boardPly={boardPly}
+            triedMove={triedMove}
+            onSelectPly={changePly}
+          />
           <GradeSummary data={classification} names={[White, Black]} />
-          <details className="panel space-y-2">
-            <summary className="cursor-pointer font-semibold">
-              {translate(
-                'จุดเปลี่ยนและความแม่นยำแยกช่วงเกม',
-                'Turning points and accuracy by game phase',
-              )}
-            </summary>
-
-            {summary.swings.length ? (
-              <ol className="flex flex-wrap gap-2">
-                {summary.swings.map(({ ply, move, swing }) => (
-                  <li key={ply}>
-                    <button
-                      className="control"
-                      onClick={() => changePly(ply, true)}
-                    >
-                      {move.number}
-                      {move.color === 'w' ? '.' : '…'} {move.san} · −
-                      {swing.toFixed(1)} {translate('จุด', 'points')}
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="text-sm">
-                {translate(
-                  'ยังไม่มีคะแนนประเมินที่ลดลง',
-                  'No evaluation drops recorded',
-                )}
-              </p>
-            )}
-            <table className="w-full text-sm">
-              <caption className="text-left font-semibold">
-                {translate('ความแม่นยำแยกช่วงเกม', 'Accuracy by game phase')}
-              </caption>
-              <thead>
-                <tr>
-                  <td />
-                  <th scope="col">{translate('ขาว', 'White')}</th>
-                  <th scope="col">{translate('ดำ', 'Black')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(
-                  [
-                    ['opening', translate('เปิดเกม', 'Opening')],
-                    ['middle', translate('กลางเกม', 'Middlegame')],
-                    ['end', translate('ท้ายเกม', 'Endgame')],
-                  ] as const
-                ).map(([phase, label]) => (
-                  <tr key={phase}>
-                    <th scope="row" className="text-left">
-                      {label}
-                    </th>
-                    <td className="text-center">
-                      {average(summary.phases[phase].w)}
-                    </td>
-                    <td className="text-center">
-                      {average(summary.phases[phase].b)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </details>
+          <ReviewPhaseSummary summary={summary} onSelectSwing={(ply) => changePly(ply, true)} />
           <section className="panel">
             <h3 className="font-semibold">{t.lines}</h3>
             {!planning && (!retrying || triedMove) && (
@@ -844,47 +609,5 @@ export function ReviewBoard({
         </aside>
       </div>
     </article>
-  )
-}
-
-function PlayerStrip({ color, name }: { color: 'w' | 'b'; name?: string }) {
-  const side = color === 'w' ? t.white : t.black
-  return (
-    <div className="ml-9 flex min-w-0 items-center gap-2 py-2 text-sm sm:ml-10">
-      <span
-        aria-hidden="true"
-        className={`size-3 shrink-0 rounded-full border border-subtle ${color === 'w' ? 'bg-slate-100' : 'bg-canvas'}`}
-      />
-      <span className="truncate font-semibold" title={name}>
-        {name ?? side}
-      </span>
-      {name && name.toLowerCase() !== side.toLowerCase() && (
-        <span className="shrink-0 text-xs text-muted">{side}</span>
-      )}
-    </div>
-  )
-}
-
-function EvalBar({
-  score,
-  flipped,
-}: {
-  score: ReviewScore | null
-  flipped: boolean
-}) {
-  const white = ((evaluationScale(score) ?? 0) + 100) / 2
-  return (
-    <div
-      aria-label={t.eval}
-      className="relative overflow-hidden rounded-md border border-edge bg-raised"
-    >
-      <div
-        className={`absolute inset-x-0 bg-slate-100 transition-[height] duration-200 motion-reduce:transition-none ${flipped ? 'top-0' : 'bottom-0'}`}
-        style={{ height: `${white}%` }}
-      />
-      <output className="absolute inset-x-0 top-1/2 -translate-y-1/2 bg-canvas py-1 text-center font-mono text-[10px] text-foreground">
-        {score ? formatScore(score) : '—'}
-      </output>
-    </div>
   )
 }
