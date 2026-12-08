@@ -46,6 +46,7 @@ with sync_playwright() as p:
  page.get_by_role('button',name='นำเข้าเกม',exact=True).click()
  page.get_by_label('ความลึก').select_option('12')
  page.get_by_role('button',name='เริ่มวิเคราะห์').click()
+ page.get_by_text('เครื่องมือรีวิว',exact=True).click(timeout=30000)
  page.get_by_role('button',name='บันทึกเข้าคลังเกม').click(timeout=30000)
  expect(page.get_by_text('บันทึกในคลังเกมแล้ว')).to_be_visible()
  page.get_by_role('navigation',name='เมนูหลัก').get_by_role('link',name='บัญชี',exact=True).click()

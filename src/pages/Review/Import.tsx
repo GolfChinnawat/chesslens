@@ -1,7 +1,7 @@
 import { pgnHeader } from '../../lib/pgn-display'
 import { translate } from '../../i18n/locale'
 import { PublicImport } from './PublicImport'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { importGames } from '../../analysis/pgn'
 import { reviewText as t } from '../../i18n/review-th'
 import { useGameStore } from '../../store'
@@ -38,6 +38,14 @@ export function Import({
   const [error, setError] = useState('')
 
   const [filter, setFilter] = useState('')
+  const gamePicker = useRef<HTMLSelectElement>(null)
+  const focusPublicResult = useRef(false)
+
+  useEffect(() => {
+    if (!focusPublicResult.current) return
+    focusPublicResult.current = false
+    gamePicker.current?.focus()
+  }, [games])
 
   function selectGames(games: ImportedGame[]) {
     setGames(games)
@@ -72,15 +80,7 @@ export function Import({
 
   return (
     <>
-      {!busy && (
-        <PublicImport
-          onLoad={(games) => {
-            setInput('')
-            selectGames(games)
-          }}
-        />
-      )}
-      <section className="panel max-w-3xl">
+      <section className="panel mb-4 max-w-3xl">
         <fieldset disabled={busy} className="space-y-4">
           <legend className="mb-3 font-semibold">{t.load}</legend>
           <label className="block text-sm">
@@ -98,7 +98,7 @@ export function Import({
             />
           </label>
           <div className="flex flex-wrap gap-2">
-            <button className="control" onClick={() => load(input)}>
+            <button className="control primary-control" onClick={() => load(input)}>
               {t.load}
             </button>
             <button
@@ -162,6 +162,7 @@ export function Import({
                 {t.game}
                 <select
                   className="control mt-1 block max-w-full"
+                  ref={gamePicker}
                   value={selected}
                   onChange={(event) => setSelected(Number(event.target.value))}
                 >
@@ -232,6 +233,20 @@ export function Import({
           )}
         </fieldset>
       </section>
+      {!busy && (
+        <details className="panel mb-4 max-w-3xl">
+          <summary className="cursor-pointer font-semibold">
+            {translate('ค้นหาเกมจากผู้เล่น', 'Find games by player')}
+          </summary>
+          <PublicImport
+            onLoad={(games) => {
+              setInput('')
+              focusPublicResult.current = games.length > 0
+              selectGames(games)
+            }}
+          />
+        </details>
+      )}
     </>
   )
 }

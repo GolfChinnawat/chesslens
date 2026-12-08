@@ -142,26 +142,26 @@ export function PlayPage() {
                 play={playMove}
               />
             </div>
-          </div>
-          <p className="mt-2 text-sm text-secondary">
-            {colorLabel(orientation)} · {playerLabel(orientation)}
-          </p>
-          {liveGrades.enabled && (
-            <p className="mt-2 text-sm text-secondary" role="status">
-              {recentGrade && recent
-                ? `${recent.san} · ${
-                    recentGrade === 'pending'
-                      ? classificationText.pendingGrade + '…'
-                      : recentGrade === 'unavailable'
-                        ? unavailable
-                        : classificationText.grade[recentGrade]
-                  }`
-                : translate(
-                    'ประเมินเฉพาะตาของคุณแบบเร็ว',
-                    'Quick grades for your moves',
-                  )}
+            <p className="mt-2 text-sm text-secondary">
+              {colorLabel(orientation)} · {playerLabel(orientation)}
             </p>
-          )}
+            {liveGrades.enabled && (
+              <p className="play-board-grade mt-2 text-sm text-secondary" role="status">
+                {recentGrade && recent
+                  ? `${recent.san} · ${
+                      recentGrade === 'pending'
+                        ? classificationText.pendingGrade + '…'
+                        : recentGrade === 'unavailable'
+                          ? unavailable
+                          : classificationText.grade[recentGrade]
+                    }`
+                  : translate(
+                      'ประเมินเฉพาะตาของคุณแบบเร็ว',
+                      'Quick grades for your moves',
+                    )}
+              </p>
+            )}
+          </div>
         </div>
         <aside className="play-sidebar min-w-0 space-y-4">
           {import.meta.env.PROD && <AppInstallation />}

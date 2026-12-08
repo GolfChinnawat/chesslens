@@ -56,7 +56,8 @@ export function ReviewBoard({
   const [planning, setPlanning] = useState(false)
   const [practice, setPractice] = useState(false)
   const { layout, boardRow, fit } = useReviewFit(practice, analyzing)
-  const shareButton = useRef<HTMLButtonElement>(null)
+  const tools = useRef<HTMLDetailsElement>(null)
+  const toolsSummary = useRef<HTMLElement>(null)
   const [share, setShare] = useState<{ url?: string; copied: boolean }>()
   const [auto, setAuto] = useState(false)
   const [ply, setPly] = useState(initialPly)
@@ -206,12 +207,6 @@ export function ReviewBoard({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {!analyzing && puzzlesEnabled && <SavePuzzles key={review.game.pgn} review={review} />}
-          {!analyzing && import.meta.env.VITE_SUPABASE_URL && (
-            <Suspense>
-              <CloudSave review={review} />
-            </Suspense>
-          )}
           <button
             className="control"
             disabled={analyzing}
@@ -222,44 +217,68 @@ export function ReviewBoard({
           >
             {translate('ฝึกจากตาพลาด', 'Practice mistakes')}
           </button>
-          {onOpenPracticeQueue && (
-            <button className="control" disabled={analyzing} onClick={onOpenPracticeQueue}>
-              {translate('ชุดฝึกของฉัน', 'My practice queue')}
-            </button>
-          )}
-          <button
-            className="control"
-            onClick={() => {
-              const url = URL.createObjectURL(
-                new Blob([review.game.pgn], {
-                  type: 'application/x-chess-pgn',
-                }),
-              )
-              const link = document.createElement('a')
-              link.href = url
-              link.download = 'chesslens-review.pgn'
-              link.click()
-              setTimeout(() => URL.revokeObjectURL(url), 1000)
+          <details
+            ref={tools}
+            className="relative"
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || !event.currentTarget.open) return
+              event.currentTarget.open = false
+              toolsSummary.current?.focus()
             }}
           >
-            {translate('ดาวน์โหลด PGN', 'Download PGN')}
-          </button>
-          <button
-            ref={shareButton}
-            className="control"
-            disabled={analyzing || planning || retrying}
-            onClick={() => void sharePosition()}
-          >
-            {translate('แชร์ตำแหน่งนี้', 'Share this position')}
-          </button>
-          <button
-            type="button"
-            className="control min-w-20"
-            aria-pressed={sound.enabled}
-            onClick={sound.toggle}
-          >
-            {sound.enabled ? t.soundOn : t.soundOff}
-          </button>
+            <summary ref={toolsSummary} className="control cursor-pointer">
+              {translate('เครื่องมือรีวิว', 'Review tools')}
+            </summary>
+            <div className="panel absolute right-0 z-30 mt-2 grid w-48 gap-2 shadow-lg [&_button]:w-full">
+              {!analyzing && puzzlesEnabled && <SavePuzzles key={review.game.pgn} review={review} />}
+              {!analyzing && import.meta.env.VITE_SUPABASE_URL && (
+                <Suspense>
+                  <CloudSave review={review} />
+                </Suspense>
+              )}
+              {onOpenPracticeQueue && (
+                <button className="control" disabled={analyzing} onClick={onOpenPracticeQueue}>
+                  {translate('ชุดฝึกของฉัน', 'My practice queue')}
+                </button>
+              )}
+              <button
+                className="control"
+                onClick={() => {
+                  const url = URL.createObjectURL(
+                    new Blob([review.game.pgn], {
+                      type: 'application/x-chess-pgn',
+                    }),
+                  )
+                  const link = document.createElement('a')
+                  link.href = url
+                  link.download = 'chesslens-review.pgn'
+                  link.click()
+                  setTimeout(() => URL.revokeObjectURL(url), 1000)
+                }}
+              >
+                {translate('ดาวน์โหลด PGN', 'Download PGN')}
+              </button>
+              <button
+                className="control"
+                disabled={analyzing || planning || retrying}
+                onClick={() => {
+                  if (tools.current) tools.current.open = false
+                  toolsSummary.current?.focus()
+                  void sharePosition()
+                }}
+              >
+                {translate('แชร์ตำแหน่งนี้', 'Share this position')}
+              </button>
+              <button
+                type="button"
+                className="control min-w-20"
+                aria-pressed={sound.enabled}
+                onClick={sound.toggle}
+              >
+                {sound.enabled ? t.soundOn : t.soundOff}
+              </button>
+            </div>
+          </details>
         </div>
       </header>
       {share && (
@@ -277,7 +296,7 @@ export function ReviewBoard({
               className="control shrink-0"
               onClick={() => {
                 setShare(undefined)
-                shareButton.current?.focus()
+                toolsSummary.current?.focus()
               }}
             >
               {translate('ปิด', 'Close')}

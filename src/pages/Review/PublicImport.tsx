@@ -94,11 +94,8 @@ export function PublicImport({
     <form
       ref={formRef}
       onSubmit={(event) => void load(event)}
-      className="panel mb-4 max-w-3xl"
+      className="mt-4"
     >
-      <h2 className="mb-3 font-semibold">
-        {translate('นำเข้าจากชื่อผู้ใช้', 'Import by username')}
-      </h2>
       {provider === 'chesscom' && (
         <TopPlayers busy={busy} onSelect={selectPlayer} />
       )}
