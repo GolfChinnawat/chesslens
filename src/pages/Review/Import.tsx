@@ -1,3 +1,4 @@
+import { pgnHeader } from '../../lib/pgn-display'
 import { translate } from '../../i18n/locale'
 import { PublicImport } from './PublicImport'
 import { useState } from 'react'
@@ -172,10 +173,10 @@ export function Import({
                       <option key={index} value={index}>
                         {index + 1}.{' '}
                         {t.players(
-                          headers.White ?? t.unknown,
-                          headers.Black ?? t.unknown,
-                        )}{' '}
-                        · {headers.Result ?? t.unknown}
+                          pgnHeader(headers.White) ?? t.white,
+                          pgnHeader(headers.Black) ?? t.black,
+                        )}
+                        {pgnHeader(headers.Result) && ` · ${pgnHeader(headers.Result)}`}
                       </option>
                     ) : null,
                   )}
@@ -219,10 +220,10 @@ export function Import({
               </button>
               <p className="w-full text-sm text-secondary">
                 {[
-                  games[selected]?.headers.Date,
-                  games[selected]?.headers.TimeControl,
-                  games[selected]?.headers.Opening ??
-                    games[selected]?.headers.ECO,
+                  pgnHeader(games[selected]?.headers.Date),
+                  pgnHeader(games[selected]?.headers.TimeControl),
+                  pgnHeader(games[selected]?.headers.Opening) ??
+                    pgnHeader(games[selected]?.headers.ECO),
                 ]
                   .filter(Boolean)
                   .join(' · ')}

@@ -1,3 +1,4 @@
+import { pgnHeader } from '../../lib/pgn-display'
 import { createReviewLink } from '../../analysis/review-link'
 import { translate } from '../../i18n/locale'
 import { lazy, Suspense } from 'react'
@@ -227,7 +228,9 @@ export function ReviewBoard({
     }
   }
 
-  const { White, Black, Result, Date, ECO } = review.game.headers
+  const { headers } = review.game
+  const White = pgnHeader(headers.White)
+  const Black = pgnHeader(headers.Black)
 
   const opening = useMemo(() => {
     for (let index = boardPly; index > 0; index--) {
@@ -253,13 +256,13 @@ export function ReviewBoard({
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 className="break-words text-sm font-medium text-slate-100">
-            {t.players(White ?? t.unknown, Black ?? t.unknown)}
+            {t.players(White ?? t.white, Black ?? t.black)}
           </h2>
           <p className="mt-1 break-words text-xs text-muted">
             {[
-              Result,
-              Date,
-              opening ? `${opening.eco} · ${opening.name}` : ECO,
+              pgnHeader(headers.Result),
+              pgnHeader(headers.Date),
+              opening ? `${opening.eco} · ${opening.name}` : pgnHeader(headers.ECO),
               `${t.depth} ${review.depth}`,
             ]
               .filter(Boolean)
@@ -830,6 +833,7 @@ export function ReviewBoard({
 }
 
 function PlayerStrip({ color, name }: { color: 'w' | 'b'; name?: string }) {
+  const side = color === 'w' ? t.white : t.black
   return (
     <div className="ml-9 flex min-w-0 items-center gap-2 py-2 text-sm sm:ml-10">
       <span
@@ -837,11 +841,11 @@ function PlayerStrip({ color, name }: { color: 'w' | 'b'; name?: string }) {
         className={`size-3 shrink-0 rounded-full border border-subtle ${color === 'w' ? 'bg-slate-100' : 'bg-canvas'}`}
       />
       <span className="truncate font-semibold" title={name}>
-        {name && name !== '?' ? name : color === 'w' ? t.white : t.black}
+        {name ?? side}
       </span>
-      <span className="shrink-0 text-xs text-muted">
-        {color === 'w' ? t.white : t.black}
-      </span>
+      {name && name.toLowerCase() !== side.toLowerCase() && (
+        <span className="shrink-0 text-xs text-muted">{side}</span>
+      )}
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { pgnHeader } from '../../lib/pgn-display'
 import { translate } from '../../i18n/locale'
 import { accountStats } from '../../analysis/account-stats'
 import { useEffect, useMemo, useState } from 'react'
@@ -467,8 +468,10 @@ export function Library({ session }: { session: Session }) {
             key={row.id}
           >
             <span className="grow break-words">
-              {review?.game.headers.White ?? '?'} –{' '}
-              {review?.game.headers.Black ?? '?'} · {row.result} {row.opening}
+              {pgnHeader(review?.game.headers.White) ?? translate('ขาว', 'White')} –{' '}
+              {pgnHeader(review?.game.headers.Black) ?? translate('ดำ', 'Black')}
+              {pgnHeader(row.result) && ` · ${pgnHeader(row.result)}`}
+              {pgnHeader(row.opening) && ` ${pgnHeader(row.opening)}`}
             </span>
             {review && (
               <button className="control" onClick={() => setOpen(review)}>
