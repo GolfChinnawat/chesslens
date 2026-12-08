@@ -14,7 +14,6 @@ views = {
     "puzzles": "Puzzles",
     "online": "Play a Friend",
     "account": "Account",
-    "smoke": "Stockfish Test",
 }
 
 with sync_playwright() as playwright:

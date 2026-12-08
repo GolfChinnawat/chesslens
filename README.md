@@ -21,7 +21,7 @@ npm run dev
 
 หน้ารีวิวแสดงป้ายคุณภาพการเดินและความแม่นยำของทั้งสองฝ่าย กด **ไปยังตาพลาดถัดไป** แล้วเลือก **ลองเดินใหม่** เพื่อทดลองตาทางเลือก เกณฑ์อยู่ใน [Classification](docs/CLASSIFICATION.md)
 
-ลิงก์ **ทดสอบ Stockfish** เปิดหน้าทดสอบเอนจินจาก Phase 0
+เปิด [หน้าทดสอบเอนจิน Stockfish](https://golfchinnawat.github.io/chesslens/?view=smoke) โดยตรงด้วย `?view=smoke`
 
 ```sh
 npm run lint

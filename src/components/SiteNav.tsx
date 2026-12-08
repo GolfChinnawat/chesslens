@@ -40,18 +40,12 @@ const links = [
     label: translate('บัญชี', 'Account'),
     enabled: true,
   },
-  {
-    page: 'smoke',
-    href: '?view=smoke',
-    label: translate('ทดสอบ Stockfish', 'Stockfish Test'),
-    enabled: true,
-  },
 ] as const
 
 export function SiteNav({
   current,
 }: {
-  current: (typeof links)[number]['page']
+  current: (typeof links)[number]['page'] | 'smoke'
 }) {
   return (
     <header className="mx-auto w-full max-w-[79rem] px-4 pt-3 sm:px-8">

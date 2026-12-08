@@ -3,7 +3,7 @@ import os
 from playwright.sync_api import expect, sync_playwright
 
 root = os.environ.get("CHESSLENS_TEST_URL", "http://127.0.0.1:4187/chesslens/")
-views = ("review", "account", "opening", "puzzles", "online", "smoke", "play")
+views = ("review", "account", "opening", "puzzles", "online", "play")
 
 with sync_playwright() as playwright:
     for width in (390, 800, 1280):
@@ -40,5 +40,10 @@ with sync_playwright() as playwright:
             assert page.url == root
             if width >= 768:
                 assert page.evaluate("document.documentElement.scrollHeight") <= 845
+        page.goto(root + "?view=smoke")
+        expect(page.get_by_role("heading", name="Stockfish smoke test")).to_be_visible()
+        nav = page.get_by_role("navigation", name="Main navigation")
+        expect(nav.locator('a[href="?view=smoke"]')).to_have_count(0)
+        expect(nav.locator('[aria-current="page"]')).to_have_count(0)
         print(f"{width}px: all navigation positions and Home links passed")
         browser.close()
