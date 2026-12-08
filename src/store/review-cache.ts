@@ -2,7 +2,29 @@ import type { GameReview, ImportedGame, ReviewDepth } from '../types/review'
 
 const prefix = 'chesslens.review.v1.'
 const latest = prefix + 'latest'
+const indexKey = prefix + 'order'
 const limit = 6
+
+function isReviewKey(key: string) {
+  return key.startsWith(prefix) && key !== latest && key !== indexKey
+}
+
+function cachedKeys() {
+  return Array.from({ length: localStorage.length }, (_, i) =>
+    localStorage.key(i),
+  ).filter((key): key is string => key !== null && isReviewKey(key))
+}
+
+function savedOrder(): string[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(indexKey) ?? '[]')
+    return Array.isArray(value)
+      ? value.filter((key): key is string => typeof key === 'string')
+      : []
+  } catch {
+    return []
+  }
+}
 
 export async function reviewKey(
   game: ImportedGame,
@@ -24,7 +46,7 @@ export async function reviewKey(
 export function readReview(key?: string): GameReview | null {
   try {
     const target = key ?? localStorage.getItem(latest)
-    if (!target?.startsWith(prefix) || target === latest) return null
+    if (!target || !isReviewKey(target)) return null
     const review: GameReview = JSON.parse(
       localStorage.getItem(target) ?? 'null',
     )
@@ -39,13 +61,27 @@ export function readReview(key?: string): GameReview | null {
 
 export function saveReview(key: string, review: GameReview) {
   try {
-    localStorage.setItem(key, JSON.stringify(review))
-    localStorage.setItem(latest, key)
-    const older = Object.keys(localStorage).filter(
-      (name) => name.startsWith(prefix) && name !== latest && name !== key,
+    if (!isReviewKey(key)) return false
+    const existing = new Set(cachedKeys())
+    existing.delete(key)
+    const known = [...new Set(savedOrder())].filter((name) =>
+      existing.delete(name),
     )
-    for (const name of older.slice(0, Math.max(0, older.length - limit + 1)))
+    // Old caches only recorded the latest key. Use a stable order for the others.
+    const previousLatest = localStorage.getItem(latest)
+    const legacy = [...existing].sort()
+    if (previousLatest && existing.has(previousLatest)) {
+      legacy.splice(legacy.indexOf(previousLatest), 1)
+      legacy.push(previousLatest)
+    }
+    const order = [...legacy, ...known, key]
+
+    localStorage.setItem(key, JSON.stringify(review))
+    localStorage.setItem(indexKey, JSON.stringify(order))
+    localStorage.setItem(latest, key)
+    for (const name of order.slice(0, Math.max(0, order.length - limit))) {
       localStorage.removeItem(name)
+    }
     return true
   } catch {
     return false
@@ -54,12 +90,10 @@ export function saveReview(key: string, review: GameReview) {
 
 export function localReviews() {
   try {
-    return Object.keys(localStorage)
-      .filter((key) => key.startsWith(prefix) && key !== latest)
-      .flatMap((key) => {
-        const review = readReview(key)
-        return review ? [review] : []
-      })
+    return cachedKeys().flatMap((key) => {
+      const review = readReview(key)
+      return review ? [review] : []
+    })
   } catch {
     return []
   }

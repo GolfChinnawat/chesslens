@@ -48,8 +48,8 @@ const review: GameReview = {
 
 it('explains a mate threat and recommends the engine move', () => {
   expect(explainMove(review, 3, grade)).toMatchObject({
-    reason: 'หลังเดินตานี้ Stockfish พบแนวรุกฆาตให้คู่แข่ง',
-    recommendation: 'Stockfish แนะนำ Nh3',
+    reason: 'After this move, Stockfish found a forced mate for the opponent.',
+    recommendation: 'Stockfish recommends Nh3',
   })
   expect(explainMove(review, 0, grade)).toBeUndefined()
 })

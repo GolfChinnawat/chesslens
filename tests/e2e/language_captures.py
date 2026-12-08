@@ -14,7 +14,6 @@ views = {
     "puzzles": "Puzzles",
     "online": "Play a Friend",
     "account": "Account",
-    "smoke": "Stockfish Test",
 }
 
 with sync_playwright() as playwright:
@@ -27,6 +26,8 @@ with sync_playwright() as playwright:
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(root)
+        expect(page.locator("html")).to_have_attribute("lang", "en")
+        page.goto(root + "?lang=th")
         expect(page.locator("html")).to_have_attribute("lang", "th")
         expect(page.get_by_role("region", name="หมากที่กินได้")).to_be_visible()
         page.get_by_label("ภาษา").select_option("en")
@@ -77,6 +78,10 @@ with sync_playwright() as playwright:
         expect(page.locator("html")).to_have_attribute("lang", "th")
         expect(page.get_by_label("ภาษา")).to_have_value("th")
         assert "view=review" in page.url
+        page.goto(root + "?view=review")
+        expect(page.get_by_label("ภาษา")).to_have_value("th")
+        page.goto(root + "?view=review&lang=en")
+        expect(page.get_by_label("Language")).to_have_value("en")
         if width == 1280:
             room = "bd7be724-a9f0-4f3e-a854-edf652e2ec94"
             player = "8d7be724-a9f0-4f3e-a854-edf652e2ec94"

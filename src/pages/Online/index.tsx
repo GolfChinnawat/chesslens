@@ -1,3 +1,9 @@
+import { PrivateRoomLobby } from './PrivateRoomLobby'
+import { MatchClock } from './MatchClock'
+import { ParkView } from './ParkView'
+import { useOnlineSession } from './useOnlineSession'
+import { useRoomSubscription } from './useRoomSubscription'
+import type { Room, Spectator, ParkBoard } from './types'
 import { translate } from '../../i18n/locale'
 import { Chess } from 'chess.js'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
@@ -11,32 +17,6 @@ import './discord-activity.css'
 const discordAppId = '1577623993525993523'
 const inDiscord = location.hostname === `${discordAppId}.discordsays.com`
 const DiscordReview = lazy(() => import('./DiscordReview'))
-
-type Room = {
-  discord_instance?: string | null
-  timed?: boolean
-  host_side?: 'w' | 'b'
-  white_name?: string | null
-  black_name?: string | null
-  id: string
-  room_code: string
-  white_id: string
-  black_id: string | null
-  revision: number
-  turn_started_at: string | null
-  white_ms: number
-  black_ms: number
-  pgn: string
-  result: string | null
-  reason: string | null
-}
-
-type Spectator = { user_id: string; display_name: string }
-type ParkBoard = {
-  id: string
-  creatorName: string | null
-  status: 'open' | 'playing' | 'finished'
-}
 
 const errors: Record<string, string> = {
   discord_game_exists: translate(
@@ -82,67 +62,13 @@ const reasons: Record<string, string> = {
   resign: translate('ยอมแพ้', 'Resign'),
 }
 
-function clock(ms: number) {
-  const seconds = Math.ceil(Math.max(0, ms) / 1000)
-  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
-}
-
-function MatchClock({
-  color,
-  ms,
-  active,
-  yours,
-  name,
-  timed,
-}: {
-  color: 'w' | 'b'
-  ms: number
-  active: boolean
-  yours: boolean
-  name?: string | null
-  timed: boolean
-}) {
-  const label =
-    color === 'w' ? translate('ขาว', 'White') : translate('ดำ', 'Black')
-  const low = ms <= 30_000
-  return (
-    <div
-      className={`min-w-0 rounded-lg border px-3 py-2 ${active ? 'border-accent bg-accent/10' : 'border-line bg-surface'}`}
-    >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm font-semibold">
-        <span>
-          {translate('ฝ่าย', 'Side: ')}
-          {label}
-          {name && ` · ${name}`}
-          {yours ? translate(' · คุณ', ' · You') : ''}
-        </span>
-        {active && (
-          <span className="text-xs text-accent">
-            {translate('กำลังนับ', 'Clock running')}
-          </span>
-        )}
-      </div>
-      {timed && (
-        <span
-          aria-label={translate('เวลาฝ่าย{0}', '{0} clock', label)}
-          className={`block font-mono text-3xl font-bold tabular-nums sm:text-4xl ${low ? 'text-rose-300' : 'text-foreground'}`}
-        >
-          {clock(ms)}
-        </span>
-      )}
-    </div>
-  )
-}
-
 export default function OnlinePage() {
   const [id, setId] = useState(
     () => new URLSearchParams(location.search).get('room') ?? '',
   )
   const [code, setCode] = useState('')
   const normalizedCode = code.replace(/[\s-]/g, '').toUpperCase()
-  const [user, setUser] = useState<string>()
-  const [checking, setChecking] = useState(true)
-  const [room, setRoom] = useState<Room>()
+  const { user, setUser, checking, room, setRoom, online, admittedUser } = useOnlineSession()
   const [audience, setAudience] = useState<{
     roomId: string
     names: Spectator[]
@@ -159,11 +85,9 @@ export default function OnlinePage() {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [sendingMove, setSendingMove] = useState(false)
-  const [online, setOnline] = useState(navigator.onLine)
   const [now, setNow] = useState(Date.now)
   const clockOffset = useRef(0)
   const pending = useRef(false)
-  const admittedUser = useRef<string>()
   const flagged = useRef<number>()
   const activeRoom = room?.id === id ? room : undefined
   const discordRoomId =
@@ -189,92 +113,7 @@ export default function OnlinePage() {
     return game
   }, [pgn])
 
-  useEffect(() => {
-    if (!cloud) {
-      setChecking(false)
-      return
-    }
-    const { data } = cloud.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user.id)
-      setRoom((current) =>
-        current &&
-        (current.white_id === session?.user.id ||
-          current.black_id === session?.user.id ||
-          (current.discord_instance &&
-            session?.user.id &&
-            admittedUser.current === session.user.id))
-          ? current
-          : undefined,
-      )
-      setChecking(false)
-    })
-    const connection = () => setOnline(navigator.onLine)
-    window.addEventListener('online', connection)
-    window.addEventListener('offline', connection)
-    return () => {
-      data.subscription.unsubscribe()
-      window.removeEventListener('online', connection)
-      window.removeEventListener('offline', connection)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (
-      !cloud ||
-      !id ||
-      !user ||
-      !online ||
-      !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)
-    )
-      return
-    const client = cloud
-    let live = true
-    const started = Date.now()
-    void client.rpc('online_clock').then(({ data }) => {
-      if (!live || typeof data !== 'string') return
-      const server = Date.parse(data)
-      if (Number.isFinite(server)) {
-        clockOffset.current = server - (started + Date.now()) / 2
-        setNow(Date.now())
-      }
-    })
-
-    async function refresh() {
-      const { data } = await client
-        .from('online_rooms')
-        .select()
-        .eq('id', id)
-        .maybeSingle()
-      if (live && data)
-        setRoom((current) =>
-          current?.id === id && current.revision > data.revision
-            ? current
-            : data,
-        )
-    }
-    const channel = client
-      .channel('online-room:' + id)
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'online_rooms',
-          filter: 'id=eq.' + id,
-        },
-        () => void refresh(),
-      )
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') void refresh()
-      })
-    void refresh()
-    const fallback = window.setInterval(() => void refresh(), 10_000)
-    return () => {
-      live = false
-      window.clearInterval(fallback)
-      void client.removeChannel(channel)
-    }
-  }, [id, user, online])
+  useRoomSubscription({ id, user, online, setRoom, clockOffset, setNow })
 
   const running = !!activeRoom?.turn_started_at && !activeRoom.result
   const timed = activeRoom?.timed !== false
@@ -595,68 +434,14 @@ export default function OnlinePage() {
       {checking ? (
         <p role="status">{translate('กำลังตรวจบัญชี…', 'Checking account…')}</p>
       ) : parkOpen ? (
-        <section className="panel space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-xl font-semibold">
-              {translate('รายการกระดาน', 'Park View')}
-            </h2>
-            <div className="flex gap-2">
-              <button
-                className="control"
-                disabled={busy || !online}
-                onClick={() => void joinDiscord('park')}
-              >
-                {translate('รีเฟรช', 'Refresh')}
-              </button>
-              <button
-                className="control"
-                disabled={busy}
-                onClick={() => setParkOpen(false)}
-              >
-                {translate('กลับ', 'Back')}
-              </button>
-            </div>
-          </div>
-          {busy && (
-            <p role="status">
-              {translate('กำลังโหลดกระดาน…', 'Loading boards…')}
-            </p>
-          )}
-          {parkBoards?.length === 0 && !busy && (
-            <p>
-              {translate(
-                'ยังไม่มีกระดานในกิจกรรมนี้',
-                'There are no boards in this Activity yet.',
-              )}
-            </p>
-          )}
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {parkBoards?.map((board) => (
-              <li
-                key={board.id}
-                className="rounded-lg border border-line bg-raised p-3"
-              >
-                <h3 className="font-semibold break-all">
-                  {board.creatorName ?? 'ChessLens'}
-                </h3>
-                <p className="mb-2 text-sm text-secondary">
-                  {board.status === 'open'
-                    ? translate('มีที่ว่าง', 'Open seat')
-                    : board.status === 'playing'
-                      ? translate('กำลังเล่น', 'In play')
-                      : translate('จบเกมแล้ว', 'Finished')}
-                </p>
-                <button
-                  className="control"
-                  disabled={busy || !online}
-                  onClick={() => void joinDiscord('watch', board.id)}
-                >
-                  {translate('เข้าชมกระดาน', 'Watch board')}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <ParkView
+          boards={parkBoards}
+          busy={busy}
+          online={online}
+          onRefresh={() => void joinDiscord('park')}
+          onBack={() => setParkOpen(false)}
+          onWatch={(id) => void joinDiscord('watch', id)}
+        />
       ) : inDiscord && !activeRoom ? (
         <section className="activity-lobby">
           <div className="activity-lobby-copy">
@@ -767,74 +552,18 @@ export default function OnlinePage() {
           {translate('แล้วกลับมาที่แท็บนี้', 'and return to this tab')}
         </p>
       ) : !activeRoom ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <section className="panel space-y-3">
-            <h2 className="font-semibold">
-              {id
-                ? translate('เข้าห้องที่ได้รับเชิญ', 'Join the invited room')
-                : translate('สร้างห้องส่วนตัว', 'Create private room')}
-            </h2>
-            {!id && (
-              <label className="block">
-                {translate('เวลาต่อฝ่าย', 'Time per side')}{' '}
-                <select
-                  className="control"
-                  value={minutes}
-                  onChange={(event) => setMinutes(Number(event.target.value))}
-                >
-                  {[3, 5, 10, 15].map((n) => (
-                    <option key={n} value={n}>
-                      {n} {translate('นาที', 'min')}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <button
-              className="control primary-control"
-              disabled={busy || !online}
-              onClick={() => void send(id ? 'join' : 'create')}
-            >
-              {id
-                ? translate('เข้าห้อง', 'Join room')
-                : translate('สร้างห้อง', 'Create room')}
-            </button>
-          </section>
-          {!id && (
-            <form
-              className="panel space-y-3"
-              onSubmit={(event) => {
-                event.preventDefault()
-                if (/^[0-9A-F]{10}$/.test(normalizedCode)) void send('join')
-              }}
-            >
-              <h2 className="font-semibold">
-                {translate('เข้าห้องด้วยรหัส', 'Join with a code')}
-              </h2>
-              <label className="block">
-                {translate('รหัสห้อง', 'Room code')}
-                <input
-                  className="control mt-1 block w-full font-mono uppercase"
-                  value={code}
-                  onChange={(event) => setCode(event.target.value)}
-                  placeholder={translate('เช่น A7F32-B0D91', 'E.g. A7F32-B0D91')}
-                  maxLength={24}
-                  autoCapitalize="characters"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </label>
-              <button
-                className="control primary-control"
-                disabled={
-                  busy || !online || !/^[0-9A-F]{10}$/.test(normalizedCode)
-                }
-              >
-                {translate('เข้าห้องด้วยรหัส', 'Join with a code')}
-              </button>
-            </form>
-          )}
-        </div>
+        <PrivateRoomLobby
+          id={id}
+          minutes={minutes}
+          setMinutes={setMinutes}
+          code={code}
+          setCode={setCode}
+          normalizedCode={normalizedCode}
+          busy={busy}
+          online={online}
+          onCreateOrJoin={() => void send(id ? 'join' : 'create')}
+          onJoinByCode={() => void send('join')}
+        />
       ) : showReview && activeRoom.discord_instance ? (
         <Suspense
           fallback={
