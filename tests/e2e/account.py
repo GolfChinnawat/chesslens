@@ -30,6 +30,7 @@ with sync_playwright() as p:
   route.fulfill(json=result,headers=headers)
  page.route('https://chesslens-test.supabase.co/**',supa)
  page.goto(os.environ.get('CHESSLENS_TEST_URL','http://127.0.0.1:4184/')+'?view=account')
+ page.get_by_label('Language').select_option('th')
  page.get_by_role('button',name='สร้างบัญชีใหม่').click()
  page.get_by_label('อีเมล').fill('alice@example.test')
  page.get_by_label('รหัสผ่าน').fill('test-only-password')

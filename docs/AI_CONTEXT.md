@@ -36,14 +36,14 @@ src/
   store/         # Zustand stores
   lib/           # pure helpers (pgn, fen, utils)
   types/         # shared TypeScript types
-  i18n/          # th.ts (default), en.ts
+  i18n/          # localized copy and locale settings
 tests/
 docs/
 ```
 
 ## Rules for every task
 
-1. UI language is **Thai** by default. All user-facing strings go through
+1. UI language is **English** by default. All user-facing strings go through
    `src/i18n` (no hardcoded Thai in components). Code, comments, variable
    names, and commit messages are in English.
 2. Keep analysis logic **pure and testable** (no React, no DOM, no worker

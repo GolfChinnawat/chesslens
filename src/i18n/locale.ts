@@ -6,9 +6,9 @@ function readLocale(): Locale {
   try {
     const requested = new URLSearchParams(window.location.search).get('lang')
     if (requested === 'en' || requested === 'th') return requested
-    return localStorage.getItem(storageKey) === 'en' ? 'en' : 'th'
+    return localStorage.getItem(storageKey) === 'th' ? 'th' : 'en'
   } catch {
-    return 'th'
+    return 'en'
   }
 }
 
