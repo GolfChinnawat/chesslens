@@ -1,3 +1,5 @@
+import { SavePuzzles } from './SavePuzzles'
+import { puzzlesEnabled } from '../Puzzles/feature'
 import { ReviewMoveList } from './ReviewMoveList'
 import { ReviewPhaseSummary } from './ReviewPhaseSummary'
 import { EvalBar, PlayerStrip } from './ReviewBoardLabels'
@@ -204,6 +206,7 @@ export function ReviewBoard({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {!analyzing && puzzlesEnabled && <SavePuzzles key={review.game.pgn} review={review} />}
           {!analyzing && import.meta.env.VITE_SUPABASE_URL && (
             <Suspense>
               <CloudSave review={review} />
