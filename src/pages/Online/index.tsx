@@ -1,4 +1,5 @@
 import { FriendGames } from './FriendGames'
+import { CancelRoom } from './CancelRoom'
 import { PrivateRoomLobby } from './PrivateRoomLobby'
 import { MatchClock } from './MatchClock'
 import { ParkView } from './ParkView'
@@ -24,6 +25,7 @@ import { MatchResult } from '../../components/MatchResult'
 import { PlayBoard } from '../../components/play-board'
 import { cloud } from '../../lib/cloud'
 import './discord-activity.css'
+import './friend-lobby.css'
 
 const OnlineBoard = memo(PlayBoard)
 const discordAppId = '1577623993525993523'
@@ -450,6 +452,14 @@ export default function OnlinePage() {
         <h1 className="text-2xl font-semibold sm:text-3xl">
           {inDiscord ? 'ChessLens' : translate('เล่นกับเพื่อน', 'Play a Friend')}
         </h1>
+        {!inDiscord && !id && (
+          <p className="friend-intro">
+            {translate(
+              'เลือกฝั่งและเวลา แล้วส่งรหัสให้เพื่อน หรือใช้รหัสที่เพื่อนส่งมา',
+              'Choose your side and time, then share a code or use one from a friend.',
+            )}
+          </p>
+        )}
         {!inDiscord && id && (
           <a
             href="?view=online"
@@ -892,6 +902,26 @@ export default function OnlinePage() {
                     'Send the room code or link to a friend with a ChessLens account. Your friend plays the opposite side.',
                   )}
                 </p>
+                {activeRoom.white_id === user && !activeRoom.result && (
+                  <CancelRoom
+                    room={activeRoom}
+                    disabled={!online || busy}
+                    onClosed={() => {
+                      const url = new URL(location.href)
+                      url.searchParams.delete('room')
+                      window.history.replaceState(null, '', url)
+                      setRoom(undefined)
+                      setId('')
+                      setCode('')
+                      setMessage(
+                        translate(
+                          'ยุบห้องแล้ว รหัสและลิงก์เดิมใช้ไม่ได้อีก',
+                          'Room closed. The old code and link are no longer valid.',
+                        ),
+                      )
+                    }}
+                  />
+                )}
               </>
             )}
             {activeRoom.result ? (

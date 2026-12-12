@@ -50,17 +50,24 @@ export function useRoomSubscription({
     }
 
     async function refresh() {
-      const { data } = await client
+      const { data, error } = await client
         .from('online_rooms')
         .select()
         .eq('id', id)
         .maybeSingle()
-      if (live && data)
-        setRoom((current) =>
-          current?.id === id && current.revision >= data.revision
-            ? current
-            : data,
-        )
+      if (!live || error) return
+      setRoom((current) => {
+        // A room closed in another tab disappears from the host's query.
+        if (!data)
+          return current?.id === id &&
+            !current.black_id &&
+            !current.discord_instance
+            ? undefined
+            : current
+        return current?.id === id && current.revision >= data.revision
+          ? current
+          : data
+      })
     }
     const channel = client
       .channel('online-room:' + id)

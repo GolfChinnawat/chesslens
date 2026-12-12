@@ -53,6 +53,14 @@ it('recovers missed joins and moves without Realtime and refreshes on foreground
     setNow: vi.fn(),
   })
   await vi.advanceTimersByTimeAsync(0)
+  mock.read.mockResolvedValueOnce({ data: null, error: { message: 'offline' } })
+  await vi.advanceTimersByTimeAsync(1500)
+  expect(room.id).toBe(id)
+  mock.read.mockResolvedValueOnce({ data: null, error: null })
+  await vi.advanceTimersByTimeAsync(1500)
+  expect(room).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(1500)
+  expect(room.id).toBe(id)
   server = { ...room, revision: 1, black_id: 'guest' }
   await vi.advanceTimersByTimeAsync(1500)
   expect(room.black_id).toBe('guest')
