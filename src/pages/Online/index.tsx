@@ -1,3 +1,4 @@
+import { FriendGames } from './FriendGames'
 import { PrivateRoomLobby } from './PrivateRoomLobby'
 import { MatchClock } from './MatchClock'
 import { ParkView } from './ParkView'
@@ -6,7 +7,17 @@ import { useRoomSubscription } from './useRoomSubscription'
 import type { Room, Spectator, ParkBoard } from './types'
 import { translate } from '../../i18n/locale'
 import { Chess } from 'chess.js'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { CapturedPieces } from '../../components/CapturedPieces'
 import { countCaptures } from '../../lib/game'
 import { MatchResult } from '../../components/MatchResult'
@@ -14,6 +25,7 @@ import { PlayBoard } from '../../components/play-board'
 import { cloud } from '../../lib/cloud'
 import './discord-activity.css'
 
+const OnlineBoard = memo(PlayBoard)
 const discordAppId = '1577623993525993523'
 const inDiscord = location.hostname === `${discordAppId}.discordsays.com`
 const DiscordReview = lazy(() => import('./DiscordReview'))
@@ -68,7 +80,8 @@ export default function OnlinePage() {
   )
   const [code, setCode] = useState('')
   const normalizedCode = code.replace(/[\s-]/g, '').toUpperCase()
-  const { user, setUser, checking, room, setRoom, online, admittedUser } = useOnlineSession()
+  const { user, setUser, checking, room, setRoom, online, admittedUser } =
+    useOnlineSession()
   const [audience, setAudience] = useState<{
     roomId: string
     names: Spectator[]
@@ -84,7 +97,8 @@ export default function OnlinePage() {
   const [showReview, setShowReview] = useState(false)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
-  const [sendingMove, setSendingMove] = useState(false)
+  const [preview, setPreview] = useState<{ fen: string; revision: number }>()
+  const sendingMove = !!preview && preview.revision === room?.revision
   const [now, setNow] = useState(Date.now)
   const clockOffset = useRef(0)
   const pending = useRef(false)
@@ -112,7 +126,22 @@ export default function OnlinePage() {
     return game
   }, [pgn])
 
-  useRoomSubscription({ id, user, online, setRoom, clockOffset, setNow })
+  const waitingForOpponent =
+    !!activeRoom &&
+    !activeRoom.discord_instance &&
+    !activeRoom.result &&
+    (!activeRoom.black_id ||
+      (chess.turn() === 'w' ? activeRoom.white_id : activeRoom.black_id) !==
+        user)
+  useRoomSubscription({
+    id,
+    user,
+    online,
+    setRoom,
+    clockOffset,
+    setNow,
+    waitingForOpponent,
+  })
 
   const running = !!activeRoom?.turn_started_at && !activeRoom.result
   const timed = activeRoom?.timed !== false
@@ -244,9 +273,13 @@ export default function OnlinePage() {
     if (!cloud || pending.current || !navigator.onLine) return
     pending.current = true
     setBusy(true)
-    setSendingMove(action === 'move')
     setMessage('')
     try {
+      if (action === 'move' && move && activeRoom) {
+        const position = new Chess(chess.fen())
+        position.move(move)
+        setPreview({ fen: position.fen(), revision: activeRoom.revision })
+      }
       const { data, error } = await cloud.functions.invoke<{
         room: Room
         now: number
@@ -292,6 +325,13 @@ export default function OnlinePage() {
       if (!activeRoom) clockOffset.current = data.now - Date.now()
       setNow(Date.now())
       const next = data.room
+      if (action === 'join' && !next.black_id && next.white_id === user)
+        setMessage(
+          translate(
+            'บัญชีนี้เป็นผู้สร้างห้องอยู่แล้ว ให้เพื่อนเข้าด้วยอีกบัญชีหนึ่ง',
+            'This account already hosts the room. Your friend needs a separate account.',
+          ),
+        )
       setRoom((current) =>
         current?.id === next.id && current.revision > next.revision
           ? current
@@ -312,10 +352,28 @@ export default function OnlinePage() {
       )
     } finally {
       setBusy(false)
-      setSendingMove(false)
+      setPreview(undefined)
       pending.current = false
     }
   }
+
+  // Keep the board stable while the clock ticks, but use the latest revision.
+  const sendRef = useRef(send)
+  useLayoutEffect(() => {
+    sendRef.current = send
+  })
+  const playMove = useCallback(
+    ({
+      from,
+      to,
+      promotion,
+    }: Parameters<React.ComponentProps<typeof PlayBoard>['play']>[0]) => {
+      if (pending.current || !navigator.onLine) return false
+      void sendRef.current('move', from + to + (promotion ?? ''))
+      return true
+    },
+    [],
+  )
 
   const moves = useMemo(() => chess.history({ verbose: true }), [chess])
   const lastMove = moves.at(-1)
@@ -392,6 +450,14 @@ export default function OnlinePage() {
         <h1 className="text-2xl font-semibold sm:text-3xl">
           {inDiscord ? 'ChessLens' : translate('เล่นกับเพื่อน', 'Play a Friend')}
         </h1>
+        {!inDiscord && id && (
+          <a
+            href="?view=online"
+            className="inline-block text-sm text-accent underline"
+          >
+            {translate('ห้องของฉันและประวัติการเล่น', 'My rooms and history')}
+          </a>
+        )}
         {inDiscord && activeRoom && (
           <span className="activity-header-state">
             {activeRoom.result
@@ -545,20 +611,38 @@ export default function OnlinePage() {
           {translate('แล้วกลับมาที่แท็บนี้', 'and return to this tab')}
         </p>
       ) : !activeRoom ? (
-        <PrivateRoomLobby
-          id={id}
-          minutes={minutes}
-          setMinutes={setMinutes}
-          hostSide={hostSide}
-          setHostSide={setHostSide}
-          code={code}
-          setCode={setCode}
-          normalizedCode={normalizedCode}
-          busy={busy}
-          online={online}
-          onCreateOrJoin={() => void send(id ? 'join' : 'create')}
-          onJoinByCode={() => void send('join')}
-        />
+        <>
+          {!id && !inDiscord && (
+            <FriendGames
+              key={'live-' + user}
+              user={user}
+              online={online}
+              finished={false}
+            />
+          )}
+          <PrivateRoomLobby
+            id={id}
+            minutes={minutes}
+            setMinutes={setMinutes}
+            hostSide={hostSide}
+            setHostSide={setHostSide}
+            code={code}
+            setCode={setCode}
+            normalizedCode={normalizedCode}
+            busy={busy}
+            online={online}
+            onCreateOrJoin={() => void send(id ? 'join' : 'create')}
+            onJoinByCode={() => void send('join')}
+          />
+          {!id && !inDiscord && (
+            <FriendGames
+              key={'past-' + user}
+              user={user}
+              online={online}
+              finished
+            />
+          )}
+        </>
       ) : showReview && activeRoom.discord_instance ? (
         <Suspense
           fallback={
@@ -580,10 +664,16 @@ export default function OnlinePage() {
           }
         >
           <section
-            className={inDiscord ? "w-full max-w-xl space-y-2" : "online-board-column"}
+            className={
+              inDiscord ? 'w-full max-w-xl space-y-2' : 'online-board-column'
+            }
             aria-label={translate('กระดานออนไลน์', 'Online chessboard')}
           >
-            <div className={inDiscord ? "grid grid-cols-2 gap-2" : "online-player-clocks"}>
+            <div
+              className={
+                inDiscord ? 'grid grid-cols-2 gap-2' : 'online-player-clocks'
+              }
+            >
               <MatchClock
                 color="w"
                 ms={white}
@@ -609,10 +699,14 @@ export default function OnlinePage() {
                 timed={timed}
               />
             </div>
-            <div className={inDiscord ? 'activity-board' : 'panel online-board-frame'}>
-              <PlayBoard
+            <div
+              className={
+                inDiscord ? 'activity-board' : 'panel online-board-frame'
+              }
+            >
+              <OnlineBoard
                 game={chess}
-                fen={chess.fen()}
+                fen={sendingMove ? preview.fen : chess.fen()}
                 orientation={side}
                 lastMove={lastMove}
                 canMove={
@@ -623,10 +717,7 @@ export default function OnlinePage() {
                   !busy &&
                   chess.turn() === side
                 }
-                play={({ from, to, promotion }) => {
-                  void send('move', from + to + (promotion ?? ''))
-                  return false
-                }}
+                play={playMove}
               />
             </div>
           </section>
