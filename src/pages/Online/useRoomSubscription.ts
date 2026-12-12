@@ -33,15 +33,17 @@ export function useRoomSubscription({
       return
     const client = cloud
     let live = true
-    const started = Date.now()
-    void client.rpc('online_clock').then(({ data }) => {
-      if (!live || typeof data !== 'string') return
-      const server = Date.parse(data)
-      if (Number.isFinite(server)) {
-        clockOffset.current = server - (started + Date.now()) / 2
-        setNow(Date.now())
-      }
-    })
+    function syncClock() {
+      const started = Date.now()
+      void client.rpc('online_clock').then(({ data }) => {
+        if (!live || typeof data !== 'string') return
+        const server = Date.parse(data)
+        if (Number.isFinite(server)) {
+          clockOffset.current = server - (started + Date.now()) / 2
+          setNow(Date.now())
+        }
+      })
+    }
 
     async function refresh() {
       const { data } = await client
@@ -69,12 +71,18 @@ export function useRoomSubscription({
         () => void refresh(),
       )
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') void refresh()
+        if (status === 'SUBSCRIBED') {
+          syncClock()
+          void refresh()
+        }
       })
     void refresh()
+    syncClock()
+    window.addEventListener('focus', syncClock)
     const fallback = window.setInterval(() => void refresh(), 10_000)
     return () => {
       live = false
+      window.removeEventListener('focus', syncClock)
       window.clearInterval(fallback)
       void client.removeChannel(channel)
     }

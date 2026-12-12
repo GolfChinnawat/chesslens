@@ -137,3 +137,47 @@
     padding-right: 0.5rem;
   }
 }
+
+.room-lobby > section { min-width: 0; padding: clamp(18px, 3vw, 32px); }
+/* Friend mockup: lobby and private match, scoped outside Discord. */
+.online-page:not(:has(.online-match-layout)) { max-width: 912px; padding-top: clamp(24px, 7vh, 72px); }
+.online-page .room-lobby { gap: 16px; align-items: stretch; }
+.online-page .room-lobby-card { display:flex; flex-direction:column; gap:18px; padding:28px; border-radius:24px; min-width:0; }
+.room-lobby-card h2 { font-size:20px; }
+.room-lobby-card > button { margin-top:auto; width:100%; min-height:52px; border-radius:26px; }
+.room-lobby-card input { min-height:80px; text-align:center; font-size:clamp(18px,2vw,28px); letter-spacing:.12em; }
+.room-lobby-card form, .room-lobby-card label { min-width:0; }
+.room-time-options { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-top:8px; }
+.room-time-options button { min-height:56px; padding:4px; }
+.room-time-options button[aria-pressed=true] { border:2px solid #97ff12; background:#1f2e0d; color:#c6ff7a; }
+.online-page .online-match-layout { display:grid; gap:16px; align-items:stretch; }
+.online-page:has(.online-match-layout) { max-width:110rem; padding-block:4px; }
+.online-page:has(.online-match-layout) > header { margin-bottom:4px; }
+.online-page:has(.online-match-layout) > header h1 { font-size:20px; }
+.online-board-column { display:contents; }
+.online-board-frame { width:100%; min-width:0; max-width: min(780px, calc(100dvh - 130px)); margin-inline:auto; padding:6px; }
+.online-player-clocks { display:flex; flex-direction:column-reverse; justify-content:space-between; gap:16px; min-width:0; }
+.online-room-controls { min-width:0; padding:20px; }
+.online-room-controls > [role=status] { background:#1f2e0d; color:#c6ff7a; }
+.online-room-controls button { min-height:44px; border-radius:24px; }
+.online-invite-code > p { display:flex; flex-direction:column; align-items:center; gap:8px; border:2px dashed #97ff12; border-radius:20px; padding:18px 6px; background:#0b0d09; }
+.online-invite-code strong { font-size:clamp(18px,2vw,30px); letter-spacing:.08em; overflow-wrap:anywhere; }
+.online-invite-code button { width:100%; background:#97ff12; color:#111705; }
+@media(min-width:1100px) {
+ .online-page .online-match-layout { grid-template-columns:minmax(240px,340px) minmax(0,780px) minmax(220px,320px); justify-content:center; }
+ .online-room-controls { grid-column:1; grid-row:1; }
+ .online-board-frame { grid-column:2; grid-row:1; }
+ .online-player-clocks { grid-column:3; grid-row:1; }
+}
+@media(max-width:1099px) {
+ .online-player-clocks { flex-direction:row; }
+ .online-player-clocks > * { flex:1; min-width:0; }
+ .online-board-frame { max-width:min(100%,650px); }
+}
+@media(max-width:480px) {
+ .online-page .room-lobby-card { padding:18px; }
+ .online-page .room-lobby { grid-template-columns:1fr; }
+}
+.room-side-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:8px 0 16px; }
+.room-side-options button[aria-pressed=true] { border:2px solid #97ff12; background:#1f2e0d; color:#c6ff7a; }
+.room-time-options button:first-child { grid-column:1 / -1; }

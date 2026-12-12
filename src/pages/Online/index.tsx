@@ -88,7 +88,6 @@ export default function OnlinePage() {
   const [now, setNow] = useState(Date.now)
   const clockOffset = useRef(0)
   const pending = useRef(false)
-  const flagged = useRef<number>()
   const activeRoom = room?.id === id ? room : undefined
   const discordRoomId =
     inDiscord && activeRoom?.discord_instance ? activeRoom.id : undefined
@@ -257,7 +256,9 @@ export default function OnlinePage() {
           move,
           room: id,
           code: action === 'join' && !id ? normalizedCode : undefined,
-          minutes,
+          minutes: minutes === 0 ? null : minutes,
+          timed: minutes !== 0,
+          side: hostSide,
           revision: activeRoom?.revision,
         },
       })
@@ -288,8 +289,7 @@ export default function OnlinePage() {
         )
         return
       }
-      clockOffset.current = data.now - Date.now()
-      if (action !== 'timeout') flagged.current = undefined
+      if (!activeRoom) clockOffset.current = data.now - Date.now()
       setNow(Date.now())
       const next = data.room
       setRoom((current) =>
@@ -348,18 +348,11 @@ export default function OnlinePage() {
     timeout.current = () => void send('timeout')
   })
   useEffect(() => {
-    if (
-      expired &&
-      seated &&
-      online &&
-      !busy &&
-      activeRoom &&
-      flagged.current !== activeRoom.revision
-    ) {
-      flagged.current = activeRoom.revision
-      timeout.current()
-    }
-  }, [activeRoom, busy, expired, online, seated])
+    if (!expired || !seated || !online || busy) return
+    // An early flag or a lost response can leave the same revision running.
+    const retry = window.setTimeout(() => timeout.current(), 500)
+    return () => window.clearTimeout(retry)
+  }, [activeRoom?.id, activeRoom?.revision, busy, expired, online, seated])
 
   function review() {
     if (activeRoom?.discord_instance) {
@@ -384,7 +377,7 @@ export default function OnlinePage() {
       className={
         inDiscord
           ? 'activity-shell'
-          : 'mx-auto max-w-6xl space-y-4 px-4 py-5 sm:px-8'
+          : 'online-page workspace-page mx-auto w-full space-y-4 px-4 py-4'
       }
     >
       <header className={inDiscord ? 'activity-header' : 'space-y-3 mb-4'}>
@@ -556,6 +549,8 @@ export default function OnlinePage() {
           id={id}
           minutes={minutes}
           setMinutes={setMinutes}
+          hostSide={hostSide}
+          setHostSide={setHostSide}
           code={code}
           setCode={setCode}
           normalizedCode={normalizedCode}
@@ -581,14 +576,14 @@ export default function OnlinePage() {
           className={
             inDiscord
               ? 'activity-match'
-              : 'grid gap-4 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]'
+              : 'online-workspace online-match-layout'
           }
         >
           <section
-            className="w-full max-w-xl space-y-2"
+            className={inDiscord ? "w-full max-w-xl space-y-2" : "online-board-column"}
             aria-label={translate('กระดานออนไลน์', 'Online chessboard')}
           >
-            <div className="grid grid-cols-2 gap-2">
+            <div className={inDiscord ? "grid grid-cols-2 gap-2" : "online-player-clocks"}>
               <MatchClock
                 color="w"
                 ms={white}
@@ -614,7 +609,7 @@ export default function OnlinePage() {
                 timed={timed}
               />
             </div>
-            <div className={inDiscord ? 'activity-board' : 'panel'}>
+            <div className={inDiscord ? 'activity-board' : 'panel online-board-frame'}>
               <PlayBoard
                 game={chess}
                 fen={chess.fen()}
@@ -635,7 +630,7 @@ export default function OnlinePage() {
               />
             </div>
           </section>
-          <section className="panel space-y-3">
+          <section className="panel online-room-controls space-y-3">
             <CapturedPieces captures={captures} />
             {discordRoomId && (
               <section
@@ -748,7 +743,7 @@ export default function OnlinePage() {
             {!activeRoom.black_id && !activeRoom.discord_instance && (
               <>
                 {activeRoom.room_code && (
-                  <div className="space-y-2">
+                  <div className="online-invite-code space-y-2">
                     <p>
                       {translate('รหัสห้อง', 'Room code')}{' '}
                       <strong className="font-mono text-accent">
@@ -802,8 +797,8 @@ export default function OnlinePage() {
                 </button>
                 <p className="text-sm text-secondary">
                   {translate(
-                    'ส่งรหัสห้องหรือลิงก์ให้เพื่อนที่มีบัญชี ChessLens คนแรกที่กดเข้าห้องจะได้ฝั่งดำ',
-                    'Send the room code or link to a friend with a ChessLens account. The first to join plays Black.',
+                    'ส่งรหัสห้องหรือลิงก์ให้เพื่อนที่มีบัญชี ChessLens เพื่อนจะเล่นฝั่งตรงข้าม',
+                    'Send the room code or link to a friend with a ChessLens account. Your friend plays the opposite side.',
                   )}
                 </p>
               </>

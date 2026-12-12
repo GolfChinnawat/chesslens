@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2'
-import { roomChange, RoomError, type Room } from './rules.ts'
+import { privateSettings, roomChange, RoomError, type Room } from './rules.ts'
 
 /* global Deno */
 const db = createClient(
@@ -38,12 +38,10 @@ Deno.serve(async (request: Request) => {
       return respond({ error: 'invalid_action' }, 400)
 
     if (body.action === 'create') {
-      if (![3, 5, 10, 15].includes(body.minutes))
-        return respond({ error: 'invalid_time' }, 400)
-      const ms = body.minutes * 60_000
+      const settings = privateSettings(body.minutes, body.side)
       const { data, error } = await db
         .from('online_rooms')
-        .insert({ white_id: auth.user.id, white_ms: ms, black_ms: ms })
+        .insert({ white_id: auth.user.id, ...settings })
         .select()
         .single()
       if (!error) return respond({ room: data, now: Date.now() })
@@ -54,10 +52,38 @@ Deno.serve(async (request: Request) => {
         .eq('white_id', auth.user.id)
         .is('black_id', null)
         .is('discord_instance', null)
+        .is('turn_started_at', null)
+        .is('result', null)
         .maybeSingle()
       if (existing.error) throw existing.error
-      return existing.data
-        ? respond({ room: existing.data, now: Date.now() })
+      if (!existing.data) return respond({ error: 'room_changed' }, 409)
+      const waiting = existing.data
+      if (
+        waiting.timed === settings.timed &&
+        waiting.white_ms === settings.white_ms &&
+        waiting.black_ms === settings.black_ms &&
+        waiting.host_side === settings.host_side
+      )
+        return respond({ room: waiting, now: Date.now() })
+      const changed = await db
+        .from('online_rooms')
+        .update({
+          ...settings,
+          revision: waiting.revision + 1,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', waiting.id)
+        .eq('revision', waiting.revision)
+        .eq('white_id', auth.user.id)
+        .is('black_id', null)
+        .is('discord_instance', null)
+        .is('result', null)
+        .is('turn_started_at', null)
+        .select()
+        .maybeSingle()
+      if (changed.error) throw changed.error
+      return changed.data
+        ? respond({ room: changed.data, now: Date.now() })
         : respond({ error: 'room_changed' }, 409)
     }
 

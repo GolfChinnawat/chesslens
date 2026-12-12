@@ -25,7 +25,7 @@ export function MatchClock({
   const low = ms <= 30_000
   return (
     <div
-      className={`min-w-0 rounded-lg border px-3 py-2 ${active ? 'border-accent bg-accent/10' : 'border-line bg-surface'}`}
+      className={`min-w-0 rounded-lg border px-3 py-2 ${timed && active ? 'border-accent bg-accent/10' : 'border-line bg-surface'}`}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm font-semibold">
         <span>
@@ -34,7 +34,7 @@ export function MatchClock({
           {name && ` · ${name}`}
           {yours ? translate(' · คุณ', ' · You') : ''}
         </span>
-        {active && (
+        {timed && active && (
           <span className="text-xs text-accent">
             {translate('กำลังนับ', 'Clock running')}
           </span>

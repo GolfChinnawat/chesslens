@@ -9,6 +9,7 @@ export type Room = {
   white_ms: number
   black_ms: number
   timed?: boolean
+  host_side?: string
   pgn: string
   result: string | null
   reason: string | null
@@ -23,6 +24,24 @@ export class RoomError extends Error {
   }
 }
 
+export function privateSettings(minutes: unknown, side: unknown = 'w') {
+  if (
+    minutes !== null &&
+    (typeof minutes !== 'number' || ![3, 5, 10, 15].includes(minutes))
+  )
+    throw new RoomError('invalid_time')
+  if (side !== 'w' && side !== 'b' && side !== 'random')
+    throw new RoomError('invalid_request')
+  const host_side =
+    side === 'random'
+      ? crypto.getRandomValues(new Uint8Array(1))[0] % 2
+        ? 'w'
+        : 'b'
+      : side
+  const ms = minutes === null ? 0 : minutes * 60_000
+  return { timed: minutes !== null, white_ms: ms, black_ms: ms, host_side }
+}
+
 export function roomChange(
   room: Room,
   user: string,
@@ -31,7 +50,12 @@ export function roomChange(
   now: number,
 ): Partial<Room> {
   if (action === 'join' && !room.black_id && room.white_id !== user) {
-    return { black_id: user, turn_started_at: new Date(now).toISOString() }
+    return {
+      ...(room.host_side === 'b'
+        ? { white_id: user, black_id: room.white_id }
+        : { black_id: user }),
+      turn_started_at: new Date(now).toISOString(),
+    }
   }
 
   const side =
@@ -66,7 +90,17 @@ export function roomChange(
   }
 
   // Flag fall takes precedence over a move or resignation arriving after the deadline.
-  if (timed && !left) return finish(win(other(turn)), 'timeout')
+  if (timed && !left) {
+    const winner = other(turn)
+    const bareKing = game
+      .board()
+      .flat()
+      .every((piece) => !piece || piece.color !== winner || piece.type === 'k')
+    return finish(
+      bareKing || game.isInsufficientMaterial() ? '1/2-1/2' : win(winner),
+      'timeout',
+    )
+  }
   if (action === 'timeout') return {}
   if (action === 'resign') return finish(win(other(side)), 'resign')
   if (action !== 'move') throw new RoomError('invalid_action')

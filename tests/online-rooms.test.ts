@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs'
 import { Chess } from 'chess.js'
 import { PGlite } from '@electric-sql/pglite'
 import { expect, it } from 'vitest'
-import { roomChange, type Room } from '../supabase/functions/chess-room/rules'
+import {
+  privateSettings,
+  roomChange,
+  type Room,
+} from '../supabase/functions/chess-room/rules'
 
 const white = '8d7be724-a9f0-4f3e-a854-edf652e2ec94'
 const black = '93869248-0c58-4f84-a0d8-207186ee6c2b'
@@ -20,6 +24,85 @@ const waiting: Room = {
   result: null,
   reason: null,
 }
+
+for (const minutes of [null, 3, 5, 10, 15]) {
+  for (const side of ['w', 'b', 'random']) {
+    it(`private room ${minutes ?? 'unlimited'} / ${side}`, () => {
+      const host = { ...waiting, ...privateSettings(minutes, side) }
+      const ms = (minutes ?? 0) * 60000
+      expect(host).toMatchObject({
+        timed: minutes !== null,
+        white_ms: ms,
+        black_ms: ms,
+        turn_started_at: null,
+      })
+      expect(side === 'random' ? ['w', 'b'] : [side]).toContain(host.host_side)
+      const game = { ...host, ...roomChange(host, black, 'join', null, now) }
+      expect([game.white_id, game.black_id]).toEqual(
+        host.host_side === 'w' ? [white, black] : [black, white],
+      )
+      const moved = {
+        ...game,
+        ...roomChange(game, game.white_id, 'move', 'e2e4', now + 1000),
+      }
+      expect([moved.white_ms, moved.black_ms]).toEqual([
+        minutes ? ms - 1000 : 0,
+        ms,
+      ])
+      expect(
+        roomChange(moved, moved.black_id!, 'move', 'e7e5', now + 3000).black_ms,
+      ).toBe(minutes ? ms - 2000 : 0)
+    })
+  }
+}
+
+it('rejects missing or invalid durations without a time default', () => {
+  for (const value of [undefined, 0, 1, 30, '3'])
+    expect(() => privateSettings(value)).toThrow('invalid_time')
+  expect(() => privateSettings(3, 'x')).toThrow('invalid_request')
+})
+
+it('ends unlimited games by mate or repetition even after long delays', () => {
+  for (const [moves, reason] of [
+    ['f2f3 e7e5 g2g4 d8h4', 'mate'],
+    ['g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8', 'draw'],
+  ]) {
+    let game: Room = {
+      ...waiting,
+      ...privateSettings(null),
+      ...roomChange(waiting, black, 'join', null, now),
+    }
+    moves.split(' ').forEach((move, i) => {
+      game = {
+        ...game,
+        ...roomChange(
+          game,
+          i % 2 ? black : white,
+          'move',
+          move,
+          now + (i + 1) * 999999,
+        ),
+      }
+    })
+    expect(game).toMatchObject({
+      reason,
+      result: reason === 'mate' ? '0-1' : '1/2-1/2',
+      turn_started_at: null,
+    })
+  }
+})
+
+it('draws on flag fall against a bare king', () => {
+  const game = new Chess('7k/8/8/8/8/8/R7/K7 w - - 0 1')
+  const room = {
+    ...waiting,
+    ...roomChange(waiting, black, 'join', null, now),
+    pgn: game.pgn(),
+  }
+  expect(roomChange(room, black, 'timeout', null, now + 180000).result).toBe(
+    '1/2-1/2',
+  )
+})
 
 it('starts a clock on join and rejects outsiders, illegal moves and wrong turns', () => {
   expect(roomChange(waiting, white, 'join', null, now)).toEqual({})
@@ -317,3 +400,22 @@ it('isolates live room reads, rejects client writes and admits a single join', a
     await db.close()
   }
 }, 15000)
+
+it('joins a private black host and never flags an untimed game', () => {
+  const host = {
+    ...waiting,
+    host_side: 'b',
+    timed: false,
+    white_ms: 0,
+    black_ms: 0,
+  }
+  const game = { ...host, ...roomChange(host, black, 'join', null, now) }
+  expect(game).toMatchObject({ white_id: black, black_id: white })
+  expect(roomChange(game, white, 'timeout', null, now + 999999)).toEqual({})
+  expect(roomChange(game, black, 'move', 'e2e4', now + 999999).pgn).toContain(
+    'e4',
+  )
+  expect(() => roomChange(game, outsider, 'join', null, now)).toThrow(
+    'room_unavailable',
+  )
+})
