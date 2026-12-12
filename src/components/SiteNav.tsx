@@ -47,12 +47,13 @@ export function SiteNav({
   current: (typeof links)[number]['page'] | 'smoke'
 }) {
   return (
-    <header className="mx-auto w-full max-w-[79rem] px-4 pt-3 sm:px-8">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line pb-3">
+    <header className="site-header mx-auto w-full px-4 pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
         <a
           href={withLanguage('./')}
-          className="text-xl font-extrabold text-accent hover:underline"
+          className="flex items-center gap-2.5 text-2xl font-bold text-foreground"
         >
+          <img src={import.meta.env.BASE_URL + "icons/chesslens-192.png"} alt="" className="size-11 rounded-xl" />
           ChessLens
         </a>
         <label className="ml-auto md:order-3 md:ml-0">
@@ -74,7 +75,7 @@ export function SiteNav({
         </label>
         <nav
           aria-label={translate('เมนูหลัก', 'Main navigation')}
-          className="order-2 flex w-full min-w-0 flex-wrap items-center gap-1 sm:gap-2 md:w-auto md:flex-1 md:justify-end"
+          className="site-navigation order-2 flex w-full min-w-0 flex-wrap items-center justify-center gap-1 md:w-auto"
         >
           {links
             .filter(({ enabled }) => enabled)
@@ -83,7 +84,7 @@ export function SiteNav({
                 key={page}
                 href={withLanguage(href)}
                 aria-current={page === current ? 'page' : undefined}
-                className="inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-semibold whitespace-nowrap text-muted hover:bg-raised hover:text-accent aria-[current=page]:bg-accent aria-[current=page]:text-canvas aria-[current=page]:hover:bg-accent aria-[current=page]:hover:text-canvas"
+                className="inline-flex min-h-10 items-center rounded-full px-4 text-sm font-semibold whitespace-nowrap text-muted hover:bg-raised hover:text-accent aria-[current=page]:bg-accent aria-[current=page]:text-canvas aria-[current=page]:hover:bg-accent aria-[current=page]:hover:text-canvas"
               >
                 {label}
               </a>

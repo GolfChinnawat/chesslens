@@ -316,9 +316,9 @@ export function ReviewBoard({
 
       <div
         ref={layout}
-        className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,25rem)] lg:gap-7"
+        className="review-workspace grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,25rem)]"
       >
-        <div className="mx-auto w-full min-w-0 max-w-3xl">
+        <div className="review-board-column mx-auto w-full min-w-0">
           <PlayerStrip
             color={flipped ? 'w' : 'b'}
             name={flipped ? White : Black}
@@ -326,7 +326,7 @@ export function ReviewBoard({
           <div
             ref={boardRow}
             style={fit ? { maxWidth: fit.board + 42 } : undefined}
-            className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-2 sm:grid-cols-[2rem_minmax(0,1fr)]"
+            className="review-board-row mx-auto grid grid-cols-[1.75rem_minmax(0,1fr)] gap-2 sm:grid-cols-[2rem_minmax(0,1fr)]"
           >
             <EvalBar
               score={planning ? null : (evaluation?.score ?? null)}

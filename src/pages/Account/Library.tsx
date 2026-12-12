@@ -191,7 +191,7 @@ export function Library({ session }: { session: Session }) {
       ),
   )
   return (
-    <div className="space-y-4">
+    <div className="account-library space-y-4">
       <section className="panel space-y-3">
         <h2 className="font-semibold">{translate('โปรไฟล์', 'Profile')}</h2>
         <p className="break-all text-sm">{session.user.email}</p>

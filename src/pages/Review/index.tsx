@@ -102,7 +102,7 @@ export default function ReviewPage() {
   }
 
   return (
-    <main className="mx-auto max-w-[79rem] px-4 py-4 sm:px-8 sm:py-6">
+    <main className="review-page workspace-page mx-auto w-full px-4 py-4">
       <header className="space-y-3 mb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl font-semibold sm:text-3xl">{t.title}</h1>

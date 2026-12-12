@@ -1,5 +1,7 @@
 import { locale, translate } from '../../i18n/locale'
 import { Chess } from 'chess.js'
+import { loadRatedPuzzles, difficulty, ratedMoves, type RatedPuzzle, type Difficulty } from '../../analysis/rated-puzzles'
+import { bangkokDay, nextDaily, readProgress, recordSolved, streak } from '../../store/daily-progress'
 import { lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { puzzleThemes, type Puzzle } from '../../analysis/puzzles'
 import { generatePuzzles } from '../../analysis/generate-puzzles'
@@ -51,7 +53,7 @@ async function loadCloudReviews(signal: AbortSignal) {
   })
 }
 
-type PlayablePuzzle = Puzzle | LibraryPuzzle
+type PlayablePuzzle = Puzzle | LibraryPuzzle | RatedPuzzle
 
 function originalGameLink(puzzle: LibraryPuzzle) {
   try {
@@ -71,6 +73,20 @@ function originalGameLink(puzzle: LibraryPuzzle) {
 
 export default function PuzzlesPage() {
   const [side, setSide] = useState('both')
+  const [rated, setRated] = useState<RatedPuzzle[]>([])
+  const [level, setLevel] = useState<Difficulty>('medium')
+  const [now, setNow] = useState(Date.now)
+  const [dailyProgress, setDailyProgress] = useState(readProgress)
+  const [libraryError, setLibraryError] = useState(false)
+  const day = bangkokDay(now)
+  const remaining = Math.max(0, Math.ceil((nextDaily(now) - now) / 1000))
+  const countdown = [Math.floor(remaining / 3600), Math.floor(remaining / 60) % 60, remaining % 60].map(n => String(n).padStart(2, '0')).join(':')
+  useEffect(() => {
+    let cancelled = false
+    loadRatedPuzzles().then(data => { if (!cancelled) setRated(data) }).catch(() => { if (!cancelled) setLibraryError(true) })
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => { cancelled = true; window.clearInterval(timer) }
+  }, [])
   const [saved, setSaved] = useState(readPuzzleLibrary)
   const [source, setSource] = useState(
     () => new URLSearchParams(window.location.search).get('source') ?? '',
@@ -79,7 +95,7 @@ export default function PuzzlesPage() {
     source ? saved.filter((puzzle) => puzzle.source.id === source) : [],
   )
   const [round, setRound] = useState(0)
-  const [mode, setMode] = useState<'daily' | 'masters' | 'saved' | 'generate'>(
+  const [mode, setMode] = useState<'daily' | 'masters' | 'saved' | 'generate' | 'rated'>(
     source ? 'saved' : 'generate',
   )
   const sources = Array.from(
@@ -91,6 +107,15 @@ export default function PuzzlesPage() {
   const [showSource, setShowSource] = useState(false)
   const active = useRef<AbortController | null>(null)
   const puzzle = puzzles[index]
+  const [setDay, setSetDay] = useState(day)
+  useEffect(() => {
+    if (mode !== 'daily' || setDay === day) return
+    setSetDay(day)
+    setPuzzles(dailyPuzzles<PlayablePuzzle>(rated.length ? rated : masterPuzzles, new Date(day * 86400000)))
+    setIndex(0)
+    setRound(n => n + 1)
+    setShowSource(false)
+  }, [day, mode, rated, setDay])
 
   useEffect(
     () => () => {
@@ -188,18 +213,19 @@ export default function PuzzlesPage() {
   }
 
   function startSet(
-    nextMode: 'daily' | 'masters' | 'saved',
+    nextMode: 'daily' | 'masters' | 'saved' | 'rated',
     nextSource = source,
   ) {
     setMode(nextMode)
+    setSetDay(day)
     setRound((number) => number + 1)
     setIndex(0)
     setShowSource(false)
     setMessage('')
     const selected =
       nextMode === 'daily'
-        ? dailyPuzzles(masterPuzzles)
-        : nextMode === 'masters'
+        ? dailyPuzzles<PlayablePuzzle>(rated.length ? rated : masterPuzzles, new Date(now))
+        : nextMode === 'rated' ? rated.filter(p => difficulty(p.rating) === level) : nextMode === 'masters'
           ? masterPuzzles
           : saved.filter(
               (puzzle) => !nextSource || puzzle.source.id === nextSource,
@@ -215,20 +241,20 @@ export default function PuzzlesPage() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl space-y-4 px-4 py-5 sm:px-8">
+    <main className="puzzles-page workspace-page mx-auto w-full space-y-4 px-4 py-4">
       <header className="space-y-3 mb-4">
         <h1 className="text-2xl font-semibold sm:text-3xl">
           {translate('โจทย์หมากรุก', 'Chess puzzles')}
         </h1>
       </header>
       <section
-        className="panel space-y-3"
+        className="panel puzzle-sets space-y-3"
         aria-label={translate('ชุดโจทย์', 'Puzzle sets')}
       >
         <div className="flex flex-wrap gap-2">
           <button
             className="control primary-control"
-            disabled={!!progress}
+            disabled={!!progress || (!rated.length && !libraryError)}
             aria-pressed={mode === 'daily'}
             onClick={() => startSet('daily')}
           >
@@ -274,7 +300,17 @@ export default function PuzzlesPage() {
           </label>
         )}
       </section>
-      <section className="panel space-y-3">
+      <section className="panel puzzle-generator space-y-3">
+        <div className="space-y-2 text-sm">
+          <p>{translate('ชุดใหม่ใน', 'Next daily set in')} {countdown}</p>
+          <p>{translate('วันนี้', 'Today')}: {dailyProgress[day]?.length ?? 0}/3 · {translate('ต่อเนื่อง', 'Streak')}: {streak(dailyProgress, day)}</p>
+          <p>{translate('แก้สำเร็จสะสม (รายวัน)', 'Total daily solves')}: {Object.values(dailyProgress).reduce((n, ids) => n + ids.length, 0)}</p>
+          <select className="control" aria-label={translate('ระดับ', 'Difficulty')} value={level} onChange={e => setLevel(e.target.value as Difficulty)}>
+            <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option>
+          </select>
+          <button className="control" disabled={!rated.length || !!progress} onClick={() => startSet('rated')}>{translate('ฝึกโจทย์ Lichess', 'Lichess puzzles')} ({rated.length})</button>
+          {libraryError && <p>{translate('คลังโจทย์ยังโหลดไม่ได้', 'Puzzle library unavailable')}</p>}
+        </div>
         <h2 className="font-semibold">
           {translate('สร้างชุดโจทย์', 'Create a puzzle set')}
         </h2>
@@ -321,13 +357,14 @@ export default function PuzzlesPage() {
           puzzle={puzzle}
           number={index + 1}
           total={puzzles.length}
+          onSolved={() => { if (mode === "daily") setDailyProgress(recordSolved(setDay, puzzleId(puzzle))) }}
           onNext={() => {
             setIndex(index + 1)
             setShowSource(false)
           }}
           onSource={() => setShowSource(!showSource)}
           showSource={showSource}
-          sourceUrl={'source' in puzzle ? originalGameLink(puzzle) : undefined}
+          sourceUrl={'source' in puzzle ? originalGameLink(puzzle) : 'gameUrl' in puzzle ? puzzle.gameUrl : undefined}
         />
       )}
       {!puzzle && puzzles.length > 0 && (
@@ -352,6 +389,7 @@ function PuzzleBoard({
   puzzle,
   number,
   total,
+  onSolved,
   onNext,
   onSource,
   showSource,
@@ -360,17 +398,17 @@ function PuzzleBoard({
   puzzle: PlayablePuzzle
   number: number
   total: number
+  onSolved: () => void
   onNext: () => void
   onSource: () => void
   showSource: boolean
   sourceUrl?: string
 }) {
   const isMate = puzzle.theme === 'mate'
-  const { line, retry } = useMateLine(isMate ? puzzle : undefined)
+  const { line, retry } = useMateLine(isMate && !('sequence' in puzzle) ? puzzle : undefined)
   const moves = useMemo(
     () =>
-      isMate
-        ? Array.isArray(line)
+        'sequence' in puzzle ? ratedMoves(puzzle) : isMate ? Array.isArray(line)
           ? line
           : []
         : [new Chess(puzzle.fen).move(puzzle.solution)],
@@ -418,6 +456,7 @@ function PuzzleBoard({
       return false
     }
     setStep(step + 1)
+    if (step + 1 === moves.length) onSolved()
     setState(step + 1 === moves.length ? 'solved' : 'start')
     return true
   }
@@ -447,18 +486,18 @@ function PuzzleBoard({
     if (state === 'retry') return translate('ลองอีกครั้ง', 'Try again')
     if (step)
       return translate(
-        'ถูกต้อง เดินต่อจนรุกฆาต',
-        'Correct. Keep going to checkmate.',
+        isMate ? 'ถูกต้อง เดินต่อจนรุกฆาต' : 'ถูกต้อง หาตาเดินที่ดีที่สุดต่อไป',
+        'Correct. Keep going.',
       )
     return prompt
   }
 
   return (
     <section
-      className="grid items-start gap-4 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]"
+      className="puzzle-workspace grid items-start gap-4 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]"
       aria-label={translate('กระดานโจทย์', 'Puzzle board')}
     >
-      <div className="panel w-full max-w-lg">
+      <div className="panel puzzle-board-panel w-full">
         <PlayBoard
           game={game}
           fen={fen}
@@ -468,10 +507,10 @@ function PuzzleBoard({
           play={play}
         />
       </div>
-      <div className="panel space-y-3">
+      <div className="panel puzzle-actions space-y-3">
         <h2 className="font-semibold">
           {translate('ข้อ', 'Puzzle')} {number} / {total} ·{' '}
-          {puzzleThemes[puzzle.theme]}
+          {'rating' in puzzle ? difficulty(puzzle.rating) + ' · ' + puzzle.rating : puzzleThemes[puzzle.theme]}
         </h2>
         <p role="status">{status()}</p>
         {!done && !revealing && line !== 'error' && (
@@ -500,7 +539,7 @@ function PuzzleBoard({
                 </button>
               ) : (
                 sourceUrl && (
-                  <a className="control" href={sourceUrl}>
+                  <a className="control" href={sourceUrl} target="_blank" rel="noopener noreferrer">
                     {translate('เปิดเกมต้นฉบับ', 'Open original game')}
                   </a>
                 )

@@ -120,11 +120,8 @@ export function PlayPage() {
   }
 
   return (
-    <main className="play-layout mx-auto max-w-6xl px-4 py-4 sm:px-8 sm:py-6">
-      <header className="space-y-3 mb-4">
-        <h1 className="text-2xl font-semibold sm:text-3xl">{text.title}</h1>
-      </header>
-      <div className="play-columns grid gap-5 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+    <main className="play-layout mx-auto w-full px-4 py-4">
+      <div className="play-columns grid gap-4">
         <div className="play-board-column min-w-0">
           <p className="mb-2 text-sm text-secondary">
             {colorLabel(opponent(orientation))} ·{' '}
@@ -163,9 +160,10 @@ export function PlayPage() {
             )}
           </div>
         </div>
-        <aside className="play-sidebar min-w-0 space-y-4">
+        <aside className="play-sidebar min-w-0">
           {import.meta.env.PROD && <AppInstallation />}
-          <section className="panel">
+          <section className="panel play-panel">
+            <h1 className="mb-3 text-xl font-bold">{text.title}</h1>
             <p role="status" className="font-semibold text-accent">
               {status}
             </p>
@@ -297,7 +295,7 @@ export function PlayPage() {
               </button>
             </div>
           </section>
-          <section className="panel">
+          <section className="panel play-panel">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-semibold">{text.moves}</h2>
               <label className="control inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm">

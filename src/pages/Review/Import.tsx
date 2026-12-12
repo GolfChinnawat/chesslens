@@ -80,7 +80,7 @@ export function Import({
 
   return (
     <>
-      <section className="panel mb-4 max-w-3xl">
+      <section className="panel review-import-panel mb-4">
         <fieldset disabled={busy} className="space-y-4">
           <legend className="mb-3 font-semibold">{t.load}</legend>
           <label className="block text-sm">
@@ -234,7 +234,7 @@ export function Import({
         </fieldset>
       </section>
       {!busy && (
-        <details className="panel mb-4 max-w-3xl">
+        <details className="panel review-import-panel mb-4">
           <summary className="cursor-pointer font-semibold">
             {translate('ค้นหาเกมจากผู้เล่น', 'Find games by player')}
           </summary>

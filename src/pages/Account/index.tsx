@@ -83,7 +83,7 @@ export default function AccountPage() {
     }
   }
   return (
-    <main className="mx-auto max-w-5xl space-y-4 px-4 py-6">
+    <main className="account-page workspace-page mx-auto w-full space-y-4 px-4 py-4">
       <header className="space-y-3 mb-4">
         <h1 className="text-2xl font-semibold sm:text-3xl">
           {translate('บัญชี ChessLens', 'ChessLens account')}
@@ -103,7 +103,7 @@ export default function AccountPage() {
       ) : session ? (
         <Library key={session.user.id} session={session} />
       ) : (
-        <section className="panel max-w-md space-y-3">
+        <section className="panel account-auth mx-auto w-full max-w-md space-y-3">
           <h2 className="font-semibold">
             {signup
               ? translate('สมัครสมาชิก', 'Sign up')

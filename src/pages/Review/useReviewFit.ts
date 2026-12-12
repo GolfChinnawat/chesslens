@@ -17,7 +17,7 @@ export function useReviewFit(practice: boolean, analyzing: boolean) {
       )
       const board = Math.floor(
         // Reserve space for the player label and navigation without measuring changing move details.
-        viewport - row.getBoundingClientRect().top - window.scrollY - 156,
+        viewport - row.getBoundingClientRect().top - window.scrollY - 92,
       )
       const next =
         window.matchMedia('(min-width: 1024px)').matches && board >= 230

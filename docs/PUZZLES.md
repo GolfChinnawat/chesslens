@@ -30,3 +30,6 @@ Stockfish ตรวจผู้สมัครสูงสุด 15 ตำแห
 - [The Evergreen Game](https://beta.chessmind.ai/games/anderssen-vs-dufresne-berlin-1852)
 - [Boden's mate](https://john1hsu.github.io/chess-graph/articles/bodens-mate.html)
 - [Edward Lasker vs. George Alan Thomas](https://www.chesshistory.com/winter/extra/laskerthomas.html)
+
+## Lichess puzzle library
+Source: https://database.lichess.org/#puzzles (CC0). 5100 validated positions, 1700 per difficulty. Import with node scripts/import-lichess-puzzles.mjs PATH_TO_CSV_ZST. Daily progress is local to the browser.

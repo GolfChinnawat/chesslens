@@ -1,4 +1,5 @@
 import { translate } from '../../i18n/locale'
+import { strategicHint } from '../../analysis/practice-hint'
 import { useState } from 'react'
 import { Chess, type Color, type Square } from 'chess.js'
 import { Chessboard } from 'react-chessboard'
@@ -35,7 +36,7 @@ export function Practice({
       : [],
   )
   return (
-    <section className="panel space-y-3">
+    <section className="panel practice-shell mx-auto space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">
           {translate('ฝึกจากตาพลาด', 'Practice mistakes')}
@@ -106,7 +107,7 @@ export function SavedPractice({
   const [index, setIndex] = useState(0)
   const puzzle = entries[index]
   return (
-    <section className="panel space-y-3">
+    <section className="panel practice-shell mx-auto space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">
           {translate('ฝึกตาที่บันทึกไว้', 'Practice saved mistakes')}
@@ -162,7 +163,7 @@ function Exercise({
   const [state, setState] = useState<'start' | 'wrong' | 'correct' | 'reveal'>(
     'start',
   )
-  const [hint, setHint] = useState(false)
+  const [hint, setHint] = useState(0)
   const done = state === 'correct' || state === 'reveal'
   function attempt(start: Square, stop: Square, piece?: string) {
     if (done) return false
@@ -189,8 +190,8 @@ function Exercise({
     return correct
   }
   return (
-    <div className="max-w-xl space-y-3">
-      <Chessboard
+    <div className="practice-exercise mx-auto w-full">
+      <div className="practice-board"><Chessboard
         customLightSquareStyle={{ backgroundColor: 'var(--board-light)' }}
         customDarkSquareStyle={{ backgroundColor: 'var(--board-dark)' }}
         id="practice-board"
@@ -200,7 +201,7 @@ function Exercise({
         areArrowsAllowed={false}
         showPromotionDialog={false}
         customSquareStyles={Object.fromEntries(
-          [selected, hint ? from : undefined]
+          [selected, hint >= 2 ? from : undefined]
             .filter(Boolean)
             .map((square) => [
               square,
@@ -220,7 +221,8 @@ function Exercise({
           )
             setSelected(game.get(square)?.color === side ? square : undefined)
         }}
-      />
+      /></div>
+      <div className="practice-controls space-y-3">
       {promotion && (
         <div
           role="group"
@@ -245,7 +247,7 @@ function Exercise({
             ? translate('ถูกต้อง · ', 'Correct · ') + best.san
             : state === 'reveal'
               ? translate('เฉลย · ', 'Solution · ') + best.san
-              : hint
+              : hint >= 2
                 ? translate('ลองเดินหมากจากช่อง ', 'Try moving the piece on ') +
                   from
                 : translate(
@@ -253,6 +255,11 @@ function Exercise({
                     'Click a piece and destination, or drag it',
                   )}
       </p>
+      {hint > 0 && !done && (
+        <p className="rounded-xl border border-line bg-raised p-3 text-secondary" role="status">
+          {strategicHint(fen, best.uci)}
+        </p>
+      )}
       {storageFailed && (
         <p role="status">
           {translate(
@@ -264,8 +271,8 @@ function Exercise({
       <div className="flex flex-wrap gap-2">
         <button
           className="control"
-          disabled={done || hint}
-          onClick={() => setHint(true)}
+          disabled={done || hint >= 2}
+          onClick={() => setHint((level) => level + 1)}
         >
           {translate('คำใบ้', 'Hint')}
         </button>
@@ -283,6 +290,7 @@ function Exercise({
         <button className="control" disabled={!done} onClick={onNext}>
           {translate('ข้อถัดไป', 'Next puzzle')}
         </button>
+      </div>
       </div>
     </div>
   )

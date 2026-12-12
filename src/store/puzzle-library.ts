@@ -104,14 +104,14 @@ export async function savePuzzles(puzzles: Puzzle[]) {
   return entries
 }
 
-export function dailyPuzzles(
-  pool: LibraryPuzzle[],
+export function dailyPuzzles<T>(
+  pool: T[],
   now = new Date(),
   count = 3,
 ) {
   if (pool.length <= count) return pool
   // Bangkok is UTC+7 throughout the year. Work in calendar days, independent of the device locale.
   const day = Math.floor((now.getTime() + 7 * 60 * 60 * 1000) / 86_400_000)
-  const start = ((day % pool.length) + pool.length) % pool.length
+  const start = (((day * count) % pool.length) + pool.length) % pool.length
   return [...pool.slice(start), ...pool.slice(0, start)].slice(0, count)
 }

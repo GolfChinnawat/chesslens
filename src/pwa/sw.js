@@ -6,7 +6,7 @@ const files = new Set(assets.map((path) => new URL(path, scope).href))
 const home = new URL(shell, scope).href
 const assetsPath = new URL('assets/', scope).pathname
 const indexPath = new URL('index.html', scope).pathname
-const routeKeys = new Set(['view', 'room', 'online', 'lang', 'source'])
+const routeKeys = new Set(['view', 'room', 'online', 'lang', 'source', 'v'])
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -66,7 +66,9 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       (async () => {
         const current = await caches.open(cacheName)
-        const cached = await current.match(request)
+        // Preloaded static files can carry Vary: Origin when served by Vite.
+        // Module requests may send Origin even though the install fetch did not.
+        const cached = await current.match(request, { ignoreVary: files.has(url.href) })
         if (cached) return cached
         if (url.pathname.startsWith(assetsPath)) {
           for (const key of await caches.keys()) {

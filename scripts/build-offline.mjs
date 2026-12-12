@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFile, readdir, writeFile } from 'node:fs/promises'
 
 const directories = ['assets', 'icons', 'stockfish']
-const assets = ['index.html', 'manifest.webmanifest']
+const assets = ['index.html', 'manifest.webmanifest', 'puzzles/lichess.json']
 for (const directory of directories) {
   for (const entry of await readdir('dist/' + directory, {
     withFileTypes: true,
