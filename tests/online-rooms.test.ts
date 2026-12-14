@@ -104,6 +104,27 @@ it('draws on flag fall against a bare king', () => {
   )
 })
 
+it('distinguishes resignation from expiry at the server deadline after 1.d4', () => {
+  const room = { ...waiting, ...roomChange(waiting, black, 'join', null, now) }
+  const started = now + 6234
+  const moved = {
+    ...room,
+    ...roomChange(room, white, 'move', 'd2d4', started),
+  }
+  const deadline = started + moved.black_ms
+  expect(roomChange(moved, white, 'timeout', null, deadline - 1)).toEqual({})
+  expect(roomChange(moved, black, 'resign', null, deadline - 1)).toMatchObject({
+    result: '1-0',
+    reason: 'resign',
+    black_ms: 1,
+  })
+  expect(roomChange(moved, black, 'resign', null, deadline)).toMatchObject({
+    result: '1-0',
+    reason: 'timeout',
+    black_ms: 0,
+  })
+})
+
 it('starts a clock on join and rejects outsiders, illegal moves and wrong turns', () => {
   expect(roomChange(waiting, white, 'join', null, now)).toEqual({})
   const room = { ...waiting, ...roomChange(waiting, black, 'join', null, now) }
@@ -464,6 +485,114 @@ it('isolates live room reads, rejects client writes and admits a single join', a
     await asUser(white)
     expect(await cancel(replacement, 0)).toBe(false)
     expect(await cancel(replacement, 1)).toBe(false)
+
+    await db.exec(`
+      reset role;
+      create table public.settings(user_id uuid primary key, display_name text);
+      insert into public.settings values ('${white}', 'Alice'), ('${black}', 'Bob');
+    `)
+    await db.exec(
+      readFileSync(
+        new URL(
+          '../supabase/migrations/20261214170000_friend_history.sql',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    )
+    const opponent = async (id: string) =>
+      (
+        await db.query<{ name: string | null }>(
+          'select public.private_opponent($1) as name',
+          [id],
+        )
+      ).rows[0].name
+    await db.exec('set role anon')
+    await expect(opponent(replacement)).rejects.toThrow()
+    await expect(
+      db.query('select * from public.private_room_history'),
+    ).rejects.toThrow()
+    await asUser(white)
+    const alias = await opponent(replacement)
+    expect(alias).toMatch(/^#[A-F0-9]{8}$/)
+    await db.exec(
+      'reset role; update public.settings set share_chess_name=true',
+    )
+    await asUser(outsider)
+    expect(await opponent(replacement)).toBeNull()
+    const history = () =>
+      db.query('select * from public.private_room_history where id=$1', [
+        replacement,
+      ])
+    expect((await history()).rows).toEqual([])
+    await asUser(white)
+    expect(await opponent(replacement)).toBe('Bob')
+    expect((await history()).rows[0]).toMatchObject({
+      opponent_name: 'Bob',
+      ended_at: null,
+    })
+    await asUser(black)
+    expect(await opponent(replacement)).toBe('Alice')
+    expect(await opponent(board.id)).toBeNull()
+    await db.exec(
+      "reset role; update public.settings set display_name='private@example.test'",
+    )
+    await asUser(white)
+    expect(await opponent(replacement)).toBe(alias)
+    await db.exec('reset role; set role service_role')
+    const testRoom = await db.query<{ id: string }>(
+      'insert into online_rooms(white_id,white_ms,black_ms) values ($1,300000,300000) returning id',
+      [white],
+    )
+    const fixture = testRoom.rows[0].id
+    await db.query(
+      "update online_rooms set black_id=$1, turn_started_at='2026-12-13 00:00:00Z' where id=$2",
+      [black, fixture],
+    )
+    await db.query(
+      "update online_rooms set result='0-1', reason='timeout', white_ms=0, turn_started_at=null, updated_at='2026-12-14 00:00:00Z' where id=$1",
+      [fixture],
+    )
+    await asUser(black)
+    expect(
+      (
+        await db.query(
+          'select started_at,ended_at,history_at from public.private_room_history where id=$1',
+          [fixture],
+        )
+      ).rows[0],
+    ).toEqual({
+      started_at: new Date('2026-12-13T00:00:00Z'),
+      ended_at: new Date('2026-12-13T00:05:00Z'),
+      history_at: new Date('2026-12-13T00:05:00Z'),
+    })
+    await db.exec('reset role; set role service_role')
+    const resignedRoom = (
+      await db.query<{ id: string }>(
+        'insert into online_rooms(white_id,white_ms,black_ms) values ($1,300000,300000) returning id',
+        [black],
+      )
+    ).rows[0].id
+    await db.query(
+      "update online_rooms set black_id=$1, turn_started_at='2026-12-13 00:10:00Z' where id=$2",
+      [white, resignedRoom],
+    )
+    await db.query(
+      "update online_rooms set result='1-0', reason='resign', turn_started_at=null, updated_at='2026-12-13 00:11:00Z' where id=$1",
+      [resignedRoom],
+    )
+    await asUser(white)
+    expect(
+      (
+        await db.query(
+          'select id,opponent_name from public.private_room_history where id in ($1,$2) order by history_at desc',
+          [fixture, resignedRoom],
+        )
+      ).rows,
+    ).toEqual([
+      { id: resignedRoom, opponent_name: alias },
+      { id: fixture, opponent_name: alias },
+    ])
   } finally {
     await db.close()
   }

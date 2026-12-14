@@ -1,4 +1,5 @@
 import { FriendGames } from './FriendGames'
+import { openPrivateReview, resultReason } from './privateGame'
 import { authorizeDiscord, discordAppId } from './discord'
 import { CancelRoom } from './CancelRoom'
 import { PrivateRoomLobby } from './PrivateRoomLobby'
@@ -105,9 +106,37 @@ export default function OnlinePage() {
   const clockOffset = useRef(0)
   const pending = useRef(false)
   const activeRoom = room?.id === id ? room : undefined
+  const boardFrame = useRef<HTMLDivElement>(null)
+  const privateRoomId = !inDiscord && activeRoom?.id
+  useLayoutEffect(() => {
+    if (!privateRoomId) return
+    // Center once on entry. Clock ticks and moves must not pull users away from controls.
+    const frame = requestAnimationFrame(() => {
+      boardFrame.current?.scrollIntoView({ block: 'center', behavior: 'instant' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [privateRoomId])
   const discordRoomId =
     inDiscord && activeRoom?.discord_instance ? activeRoom.id : undefined
   const blackId = activeRoom?.black_id
+  const [opponent, setOpponent] = useState<{ key: string; name: string }>()
+  const opponentKey = privateRoomId && blackId && user ? [privateRoomId, user, blackId].join(':') : ''
+  useEffect(() => {
+    if (!opponentKey || !cloud || !online || !privateRoomId) return
+    const client = cloud
+    let live = true
+    async function refreshName() {
+      const { data } = await client.rpc('private_opponent', { p_room: privateRoomId })
+      if (live) setOpponent({ key: opponentKey, name: typeof data === 'string' ? data : '' })
+    }
+    void refreshName()
+    window.addEventListener('focus', refreshName)
+    return () => {
+      live = false
+      window.removeEventListener('focus', refreshName)
+    }
+  }, [opponentKey, privateRoomId, online])
+  const rival = opponent?.key === opponentKey ? opponent.name : ''
   const spectators =
     audience?.roomId === discordRoomId ? (audience?.names ?? []) : []
   const pgn = activeRoom?.pgn ?? ''
@@ -411,8 +440,7 @@ export default function OnlinePage() {
       return
     }
     try {
-      sessionStorage.setItem('chesslens.online-review', pgn)
-      location.href = '?view=review&online=1'
+      openPrivateReview(pgn, side)
     } catch {
       setMessage(
         translate(
@@ -674,6 +702,7 @@ export default function OnlinePage() {
               className={
                 inDiscord ? 'grid grid-cols-2 gap-2' : 'online-player-clocks'
               }
+              data-side={side}
             >
               <MatchClock
                 color="w"
@@ -683,7 +712,7 @@ export default function OnlinePage() {
                 name={
                   !activeRoom.black_id && activeRoom.host_side === 'b'
                     ? null
-                    : activeRoom.white_name
+                    : side === 'b' && rival ? rival : activeRoom.white_name
                 }
                 timed={timed}
               />
@@ -695,7 +724,7 @@ export default function OnlinePage() {
                 name={
                   !activeRoom.black_id && activeRoom.host_side === 'b'
                     ? activeRoom.white_name
-                    : activeRoom.black_name
+                    : side === 'w' && rival ? rival : activeRoom.black_name
                 }
                 timed={timed}
               />
@@ -704,6 +733,7 @@ export default function OnlinePage() {
               className={
                 inDiscord ? 'activity-board' : 'panel online-board-frame'
               }
+              ref={boardFrame}
             >
               <OnlineBoard
                 game={chess}
@@ -723,6 +753,12 @@ export default function OnlinePage() {
             </div>
           </section>
           <section className="panel online-room-controls space-y-3">
+            {rival && (
+              <p className="break-all text-sm">
+                {translate('คู่แข่ง', 'Opponent')} · <bdi className="font-semibold">{rival}</bdi>
+                {' · '}{side === 'w' ? translate('ดำ', 'Black') : translate('ขาว', 'White')}
+              </p>
+            )}
             <CapturedPieces captures={captures} />
             {discordRoomId && (
               <section
@@ -920,11 +956,11 @@ export default function OnlinePage() {
                 {seated && (
                   <MatchResult
                     key={activeRoom.id}
+                    opponent={rival}
                     result={activeRoom.result}
-                    reason={
-                      reasons[activeRoom.reason ?? ''] ??
-                      translate('จบเกม', 'Game over')
-                    }
+                    reason={inDiscord
+                      ? reasons[activeRoom.reason ?? ''] ?? translate('จบเกม', 'Game over')
+                      : resultReason(activeRoom, side === 'w')}
                     side={side}
                     onReview={lastMove ? review : undefined}
                   />

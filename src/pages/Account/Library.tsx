@@ -62,6 +62,7 @@ export function Library({ session }: { session: Session }) {
   const [result, setResult] = useState('')
   const [mistakes, setMistakes] = useState(false)
   const [name, setName] = useState('')
+  const [shareName, setShareName] = useState<boolean>()
   const [ready, setReady] = useState(false)
   const [version, refresh] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -94,11 +95,27 @@ export function Library({ session }: { session: Session }) {
           .range(from, to)
           .abortSignal(controller.signal),
       ),
-      client
-        .from('settings')
-        .select('display_name')
-        .abortSignal(controller.signal)
-        .maybeSingle(),
+      (async () => {
+        const settings = await client
+          .from('settings')
+          .select('display_name,share_chess_name')
+          .abortSignal(controller.signal)
+          .maybeSingle()
+        if (settings.error?.code !== '42703') return settings
+        // A local preview can be running before the optional profile migration.
+        const legacy = await client
+          .from('settings')
+          .select('display_name')
+          .abortSignal(controller.signal)
+          .maybeSingle()
+        return {
+          ...legacy,
+          data: {
+            display_name: legacy.data?.display_name,
+            share_chess_name: undefined,
+          },
+        }
+      })(),
     ])
       .then(([games, positions, settings]) => {
         if (controller.signal.aborted) return
@@ -106,6 +123,7 @@ export function Library({ session }: { session: Session }) {
         setRows(games)
         setCards(positions)
         setName(settings.data?.display_name ?? '')
+        setShareName(settings.data ? settings.data.share_chess_name : false)
         setReady(true)
       })
       .catch(() => {
@@ -202,11 +220,24 @@ export function Library({ session }: { session: Session }) {
             const display_name = String(
               new FormData(event.currentTarget).get('name'),
             ).trim()
+            if (shareName && (!display_name || display_name.includes('@'))) {
+              setMessage(
+                translate(
+                  'กรุณาใช้ชื่อเล่นที่ไม่ใช่อีเมล',
+                  'Enter a nickname, not an email address.',
+                ),
+              )
+              return
+            }
             void run(
               async () => {
                 const { error } = await cloud!
                   .from('settings')
-                  .upsert({ user_id: session.user.id, display_name })
+                  .upsert({
+                    user_id: session.user.id,
+                    display_name,
+                    share_chess_name: shareName,
+                  })
                 if (error) throw error
               },
               translate('บันทึกโปรไฟล์แล้ว', 'Profile saved'),
@@ -223,6 +254,20 @@ export function Library({ session }: { session: Session }) {
               maxLength={60}
             />
           </label>
+          {shareName !== undefined && (
+            <label className="flex w-full items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={!!shareName}
+                disabled={busy || !ready}
+                onChange={(event) => setShareName(event.target.checked)}
+              />
+              {translate(
+                'แสดงชื่อหมากรุกของฉันให้คู่แข่งเห็นในห้องและประวัติเกม รวมถึงเกมเก่า',
+                'Show my chess username to opponents in rooms and game history, including past games',
+              )}
+            </label>
+          )}
           <button className="control" disabled={busy || !ready}>
             {translate('บันทึก', 'Save')}
           </button>
@@ -255,7 +300,10 @@ export function Library({ session }: { session: Session }) {
                     account: { id: session.user.id, email: session.user.email },
                     rows,
                     cards,
-                    settings: { display_name: name },
+                    settings: {
+                      display_name: name,
+                      share_chess_name: shareName,
+                    },
                   },
                   null,
                   2,
@@ -468,8 +516,11 @@ export function Library({ session }: { session: Session }) {
             key={row.id}
           >
             <span className="grow break-words">
-              {pgnHeader(review?.game.headers.White) ?? translate('ขาว', 'White')} –{' '}
-              {pgnHeader(review?.game.headers.Black) ?? translate('ดำ', 'Black')}
+              {pgnHeader(review?.game.headers.White) ??
+                translate('ขาว', 'White')}{' '}
+              –{' '}
+              {pgnHeader(review?.game.headers.Black) ??
+                translate('ดำ', 'Black')}
               {pgnHeader(row.result) && ` · ${pgnHeader(row.result)}`}
               {pgnHeader(row.opening) && ` ${pgnHeader(row.opening)}`}
             </span>
