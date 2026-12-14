@@ -3,7 +3,7 @@ import { puzzlesEnabled } from '../Puzzles/feature'
 import { ReviewMoveList } from './ReviewMoveList'
 import { ReviewPhaseSummary } from './ReviewPhaseSummary'
 import { EvalBar, PlayerStrip } from './ReviewBoardLabels'
-import { ReviewGraph } from './ReviewGraph'
+
 import { useReviewFit } from './useReviewFit'
 import { useReviewNavigation } from './useReviewNavigation'
 import { useCompactReview } from './useCompactReview'
@@ -31,6 +31,10 @@ import { classifyReview, missedClasses } from '../../analysis/classify'
 import { classificationText as labels } from '../../i18n/classification-th'
 import { GradeIcon, GradeSummary } from './MoveGrade'
 import { RetryMove } from './RetryMove'
+
+const ReviewGraph = lazy(() =>
+  import('./ReviewGraph').then(({ ReviewGraph }) => ({ default: ReviewGraph })),
+)
 
 const CloudSave = lazy(() =>
   import('../Account/CloudSave').then(({ CloudSave }) => ({
@@ -146,7 +150,9 @@ export function ReviewBoard({
     setShare({ url, copied: false })
     try {
       await navigator.clipboard.writeText(url)
-      setShare((current) => current?.url === url ? { url, copied: true } : current)
+      setShare((current) =>
+        current?.url === url ? { url, copied: true } : current,
+      )
     } catch {
       // The visible link remains selectable when clipboard access is unavailable.
     }
@@ -167,6 +173,8 @@ export function ReviewBoard({
     const row = boardRow.current
     if (compact && row && row.getBoundingClientRect().top < 0) {
       row.scrollIntoView({ block: 'start' })
+      const selected = document.querySelector('.review-move-list button[aria-current=true]')
+      if (selected) selected.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
   }
 
@@ -199,7 +207,9 @@ export function ReviewBoard({
             {[
               pgnHeader(headers.Result),
               pgnHeader(headers.Date),
-              opening ? `${opening.eco} · ${opening.name}` : pgnHeader(headers.ECO),
+              opening
+                ? `${opening.eco} · ${opening.name}`
+                : pgnHeader(headers.ECO),
               `${t.depth} ${review.depth}`,
             ]
               .filter(Boolean)
@@ -230,14 +240,20 @@ export function ReviewBoard({
               {translate('เครื่องมือรีวิว', 'Review tools')}
             </summary>
             <div className="panel absolute right-0 z-30 mt-2 grid w-48 gap-2 shadow-lg [&_button]:w-full">
-              {!analyzing && puzzlesEnabled && <SavePuzzles key={review.game.pgn} review={review} />}
+              {!analyzing && puzzlesEnabled && (
+                <SavePuzzles key={review.game.pgn} review={review} />
+              )}
               {!analyzing && import.meta.env.VITE_SUPABASE_URL && (
                 <Suspense>
                   <CloudSave review={review} />
                 </Suspense>
               )}
               {onOpenPracticeQueue && (
-                <button className="control" disabled={analyzing} onClick={onOpenPracticeQueue}>
+                <button
+                  className="control"
+                  disabled={analyzing}
+                  onClick={onOpenPracticeQueue}
+                >
                   {translate('ชุดฝึกของฉัน', 'My practice queue')}
                 </button>
               )}
@@ -289,7 +305,10 @@ export function ReviewBoard({
                 ? translate('คัดลอกลิงก์แล้ว', 'Link copied')
                 : share.url
                   ? translate('คัดลอกลิงก์ด้านล่าง', 'Copy the link below')
-                  : translate('เกมนี้ยาวเกินกว่าจะแชร์เป็นลิงก์', 'This game is too long to share as a link')}
+                  : translate(
+                      'เกมนี้ยาวเกินกว่าจะแชร์เป็นลิงก์',
+                      'This game is too long to share as a link',
+                    )}
             </p>
             <button
               type="button"
@@ -570,14 +589,20 @@ export function ReviewBoard({
               />
             </div>
           )}
-          <ReviewGraph
-            evaluations={review.evaluations}
-            boardPly={boardPly}
-            triedMove={triedMove}
-            onSelectPly={changePly}
-          />
+          <Suspense fallback={<div className="panel h-40" aria-busy="true" />}>
+            {' '}
+            <ReviewGraph
+              evaluations={review.evaluations}
+              boardPly={boardPly}
+              triedMove={triedMove}
+              onSelectPly={changePly}
+            />
+          </Suspense>
           <GradeSummary data={classification} names={[White, Black]} />
-          <ReviewPhaseSummary summary={summary} onSelectSwing={(ply) => changePly(ply, true)} />
+          <ReviewPhaseSummary
+            summary={summary}
+            onSelectSwing={(ply) => changePly(ply, true)}
+          />
           <section className="panel">
             <h3 className="font-semibold">{t.lines}</h3>
             {!planning && (!retrying || triedMove) && (

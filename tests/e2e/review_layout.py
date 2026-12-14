@@ -13,7 +13,7 @@ labels = {
 
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=os.environ.get("CHESSLENS_CHROMIUM"))
-    for width in (390, 1280):
+    for width in (360, 390, 768, 800, 1280, 1440, 1920):
         for lang, (paste, load, depth, start, board_label, moves, players) in labels.items():
             page = browser.new_page(viewport={"width": width, "height": 844})
             errors = []
@@ -39,7 +39,7 @@ with sync_playwright() as playwright:
             target = move_list.get_by_role("button", name=re.compile(r"\bNf3\b"))
             target.click()
             expect(target).to_have_attribute("aria-current", "true")
-            if width == 390:
+            if width <= 390:
                 expect(board).to_be_in_viewport(ratio=0.99)
                 expect(target).to_be_in_viewport()
             page.keyboard.press("Home")

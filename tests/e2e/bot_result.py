@@ -13,7 +13,7 @@ with sync_playwright() as playwright:
         win, loss, draw, mate, agreement, reopen, close, new_game, resign = labels
         browser = playwright.chromium.launch(
             executable_path=os.environ.get("CHESSLENS_CHROMIUM"),
-            args=["--no-sandbox", "--no-zygote", "--disable-gpu", "--single-process"],
+            args=[] if os.name == "nt" else ["--no-sandbox", "--no-zygote", "--disable-gpu", "--single-process"],
         )
         page = browser.new_page(viewport={"width": width, "height": 844})
         errors = []

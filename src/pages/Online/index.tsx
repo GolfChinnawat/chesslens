@@ -1,4 +1,5 @@
 import { FriendGames } from './FriendGames'
+import { authorizeDiscord, discordAppId } from './discord'
 import { CancelRoom } from './CancelRoom'
 import { PrivateRoomLobby } from './PrivateRoomLobby'
 import { MatchClock } from './MatchClock'
@@ -28,7 +29,6 @@ import './discord-activity.css'
 import './friend-lobby.css'
 
 const OnlineBoard = memo(PlayBoard)
-const discordAppId = '1577623993525993523'
 const inDiscord = location.hostname === `${discordAppId}.discordsays.com`
 const DiscordReview = lazy(() => import('./DiscordReview'))
 
@@ -182,16 +182,7 @@ export default function OnlinePage() {
     setBusy(true)
     setMessage('')
     try {
-      const { DiscordSDK } = await import('@discord/embedded-app-sdk')
-      const sdk = new DiscordSDK(discordAppId)
-      await sdk.ready()
-      const { code } = await sdk.commands.authorize({
-        client_id: discordAppId,
-        response_type: 'code',
-        state: '',
-        prompt: 'none',
-        scope: ['identify'],
-      })
+      const { code, instance } = await authorizeDiscord()
       const { data, error } = await cloud.functions.invoke<{
         room?: Room
         now?: number
@@ -200,7 +191,7 @@ export default function OnlinePage() {
       }>('discord-chess-room', {
         body: {
           code,
-          instance: sdk.instanceId,
+          instance,
           mode,
           room: roomId,
           side: hostSide,

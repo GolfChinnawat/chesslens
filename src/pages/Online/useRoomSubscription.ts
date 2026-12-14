@@ -37,6 +37,8 @@ export function useRoomSubscription({
       return
     const client = cloud
     let live = true
+    let refreshing = false
+    let pendingUpdate = false
     function syncClock() {
       const started = Date.now()
       void client.rpc('online_clock').then(({ data }) => {
@@ -50,24 +52,34 @@ export function useRoomSubscription({
     }
 
     async function refresh() {
-      const { data, error } = await client
-        .from('online_rooms')
-        .select()
-        .eq('id', id)
-        .maybeSingle()
-      if (!live || error) return
-      setRoom((current) => {
-        // A room closed in another tab disappears from the host's query.
-        if (!data)
-          return current?.id === id &&
-            !current.black_id &&
-            !current.discord_instance
-            ? undefined
-            : current
-        return current?.id === id && current.revision >= data.revision
-          ? current
-          : data
-      })
+      if (!live || refreshing) return
+      refreshing = true
+      try {
+        const { data, error } = await client
+          .from('online_rooms')
+          .select()
+          .eq('id', id)
+          .maybeSingle()
+        if (!live || error) return
+        setRoom((current) => {
+          // A room closed in another tab disappears from the host's query.
+          if (!data)
+            return current?.id === id &&
+              !current.black_id &&
+              !current.discord_instance
+              ? undefined
+              : current
+          return current?.id === id && current.revision >= data.revision
+            ? current
+            : data
+        })
+      } finally {
+        refreshing = false
+        if (pendingUpdate && live) {
+          pendingUpdate = false
+          void refresh()
+        }
+      }
     }
     const channel = client
       .channel('online-room:' + id)
@@ -100,6 +112,8 @@ export function useRoomSubscription({
                 ? current
                 : (row as Room),
             )
+          } else if (refreshing) {
+            pendingUpdate = true
           } else {
             void refresh()
           }
@@ -107,8 +121,10 @@ export function useRoomSubscription({
       )
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
+          if (!live) return
           syncClock()
-          void refresh()
+          if (refreshing) pendingUpdate = true
+          else void refresh()
         }
       })
     function resume() {

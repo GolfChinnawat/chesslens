@@ -397,6 +397,18 @@ it('isolates live room reads, rejects client writes and admits a single join', a
       black_id: outsider,
     })
     await db.exec('reset role')
+    const preflight = readFileSync(
+      new URL('../supabase/checks/cancel-private-room.sql', import.meta.url),
+      'utf8',
+    )
+    const expectedCheck = (installed: boolean) => ({
+      rooms_rls: true,
+      room_columns: true,
+      rpc_exists: installed,
+      rpc_contract: installed,
+      rpc_permissions: installed,
+    })
+    expect((await db.query(preflight)).rows).toEqual([expectedCheck(false)])
     await db.exec(
       readFileSync(
         new URL(
@@ -406,6 +418,7 @@ it('isolates live room reads, rejects client writes and admits a single join', a
         'utf8',
       ),
     )
+    expect((await db.query(preflight)).rows).toEqual([expectedCheck(true)])
     const cancel = async (id: string, revision: number) =>
       (
         await db.query<{ closed: boolean }>(

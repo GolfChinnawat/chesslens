@@ -6,10 +6,10 @@ root = os.environ.get("CHESSLENS_TEST_URL", "http://127.0.0.1:4187/chesslens/")
 views = ("review", "account", "puzzles", "online", "play")
 
 with sync_playwright() as playwright:
-    for width in (390, 800, 1280):
+    for width in (360, 390, 768, 800, 1280, 1440, 1920):
         browser = playwright.chromium.launch(
             executable_path=os.environ.get("CHESSLENS_CHROMIUM"),
-            args=["--no-sandbox", "--no-zygote", "--disable-gpu", "--single-process"],
+            args=[] if os.name == "nt" else ["--no-sandbox", "--no-zygote", "--disable-gpu", "--single-process"],
         )
         page = browser.new_page(viewport={"width": width, "height": 844})
         reference = None
@@ -38,6 +38,9 @@ with sync_playwright() as playwright:
             brand.click()
             expect(page.get_by_role("heading", name="Play against Stockfish")).to_be_visible()
             assert page.url == root
+            report = page.get_by_role("link", name="Report a bug on GitHub")
+            expect(report).to_be_visible()
+            assert report.bounding_box()["height"] >= 24
             if width >= 768:
                 assert page.evaluate("document.documentElement.scrollHeight") <= 845
         page.goto(root + "?view=opening")

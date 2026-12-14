@@ -19,7 +19,7 @@ with sync_playwright() as playwright:
     for width in (390, 1280):
         browser = playwright.chromium.launch(
             executable_path=os.environ.get("CHESSLENS_CHROMIUM"),
-            args=["--no-sandbox", "--no-zygote", "--disable-gpu", "--single-process"],
+            args=[] if os.name == "nt" else ["--no-sandbox", "--no-zygote", "--disable-gpu", "--single-process"],
         )
         page = browser.new_page(viewport={"width": width, "height": 844})
         errors = []
@@ -30,6 +30,8 @@ with sync_playwright() as playwright:
         expect(page.locator("html")).to_have_attribute("lang", "th")
         expect(page.get_by_role("region", name="หมากที่กินได้")).to_be_visible()
         page.get_by_label("ภาษา").select_option("en")
+        # changeLocale navigates with location.replace after saving the locale.
+        page.wait_for_url(root)
         expect(page.locator("html")).to_have_attribute("lang", "en")
         expect(page).to_have_title("ChessLens — Play and review chess with Stockfish")
         expect(page.get_by_role("heading", name="Play against Stockfish")).to_be_visible()
@@ -73,7 +75,9 @@ with sync_playwright() as playwright:
             page.get_by_role("button", name="First position", exact=True).click()
             expect(captures.get_by_role("img")).to_have_count(0)
 
-        page.get_by_label("Language").select_option("th")
+        # Switching back can reload the same URL.
+        with page.expect_event("framenavigated", predicate=lambda frame: frame == page.main_frame):
+            page.get_by_label("Language").select_option("th")
         expect(page.locator("html")).to_have_attribute("lang", "th")
         expect(page.get_by_label("ภาษา")).to_have_value("th")
         assert "view=review" in page.url

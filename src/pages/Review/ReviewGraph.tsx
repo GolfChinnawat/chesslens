@@ -71,7 +71,7 @@ export function ReviewGraph({
             {!triedMove && (
               <ReferenceDot
                 x={boardPly}
-                y={chart[boardPly].score ?? 0}
+                y={chart[boardPly]?.score ?? 0}
                 r={4}
                 fill="#f8fafc"
               />
