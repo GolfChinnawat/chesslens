@@ -51,6 +51,13 @@ with sync_playwright() as playwright:
             expect(dialog).to_contain_text(reason)
             expect(dialog).to_contain_text(score)
             assert page.evaluate("document.documentElement.scrollWidth") <= width
+        dialog.get_by_role("button", name="รีวิวเกมนี้" if lang == "th" else "Review this game").click()
+        start = page.get_by_role("button", name="เริ่มวิเคราะห์" if lang == "th" else "Start analysis")
+        expect(start).to_be_in_viewport()
+        expect(start).to_be_enabled()
+        expect(page.get_by_text("1. e4 e5 1/2-1/2", exact=True)).to_be_visible()
+        page.reload()
+        expect(start).to_be_enabled()
         assert not errors, errors
         browser.close()
         print(f"{lang} at {width}px: resignation, win, loss, draw, close, and reopen passed")

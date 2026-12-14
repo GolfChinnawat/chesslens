@@ -15,6 +15,8 @@ import { ReviewBoard } from './ReviewBoard'
 export default function ReviewPage() {
   const [onlinePgn] = useState(() => {
     if (!new URLSearchParams(window.location.search).has('online')) return ''
+    if (typeof window.history.state?.reviewPgn === 'string')
+      return window.history.state.reviewPgn as string
     try {
       return sessionStorage.getItem('chesslens.online-review') ?? ''
     } catch {
@@ -43,11 +45,10 @@ export default function ReviewPage() {
   const active = useRef<AbortController | null>(null)
 
   useEffect(() => {
-    const stockfish = new StockfishEngine()
-    engine.current = stockfish
     return () => {
       active.current?.abort()
-      stockfish.destroy()
+      engine.current?.destroy()
+      engine.current = null
     }
   }, [])
 
@@ -57,8 +58,7 @@ export default function ReviewPage() {
     multiPV: number,
     initialPly = 0,
   ) {
-    const stockfish = engine.current
-    if (!stockfish || active.current) return
+    if (active.current) return
     const controller = new AbortController()
     active.current = controller
     setMessage('')
@@ -70,7 +70,7 @@ export default function ReviewPage() {
       const result =
         cached ??
         (await analyzeGame(
-          stockfish,
+          (engine.current ??= new StockfishEngine()),
           game,
           depth,
           controller.signal,

@@ -1,10 +1,5 @@
-import { locale, translate as t } from '../../i18n/locale'
+import { translate as t } from '../../i18n/locale'
 import type { Room } from './types'
-
-export function openPrivateReview(pgn: string, side: 'w' | 'b') {
-  sessionStorage.setItem('chesslens.online-review', pgn)
-  location.href = '?view=review&online=' + side + '&lang=' + locale
-}
 
 export function resultReason(
   room: Pick<Room, 'result' | 'reason'>,

@@ -1,5 +1,6 @@
 import { FriendGames } from './FriendGames'
-import { openPrivateReview, resultReason } from './privateGame'
+import { resultReason } from './privateGame'
+import { openGameReview } from '../../lib/open-review'
 import { authorizeDiscord, discordAppId } from './discord'
 import { CancelRoom } from './CancelRoom'
 import { PrivateRoomLobby } from './PrivateRoomLobby'
@@ -439,16 +440,7 @@ export default function OnlinePage() {
       setShowReview(true)
       return
     }
-    try {
-      openPrivateReview(pgn, side)
-    } catch {
-      setMessage(
-        translate(
-          'ส่งเกมเข้ารีวิวไม่ได้ กรุณาเปิดให้เบราว์เซอร์บันทึกข้อมูล',
-          'Could not open the review. Allow your browser to store data.',
-        ),
-      )
-    }
+    openGameReview(pgn, side)
   }
 
   return (

@@ -42,11 +42,14 @@ export function Import({
   onAnalyze,
 }: Props) {
   const [input, setInput] = useState(initialPgn)
+  const [edit, setEdit] = useState(!initialGames.length)
   const [games, setGames] = useState<ImportedGame[]>(initialGames)
   const [selected, setSelected] = useState(0)
   const [depth, setDepth] = useState<ReviewDepth>(16)
   const [multiPV, setMultiPV] = useState(3)
-  const [error, setError] = useState(initialPgn && !games.length ? t.invalid : '')
+  const [error, setError] = useState(
+    initialPgn && !games.length ? t.invalid : '',
+  )
 
   const [filter, setFilter] = useState('')
   const gamePicker = useRef<HTMLSelectElement>(null)
@@ -93,55 +96,64 @@ export function Import({
     <>
       <section className="panel review-import-panel mb-4">
         <fieldset disabled={busy} className="space-y-4">
-          <legend className="mb-3 font-semibold">{t.load}</legend>
-          <label className="block text-sm">
-            {t.pgn}
-            <textarea
-              className="mt-1 block w-full rounded-md border border-edge bg-canvas p-3 font-mono"
-              value={input}
-              rows={5}
-              maxLength={maxPgnSize}
-              onChange={(event) => {
-                setInput(event.target.value)
-                setGames([])
-                setError('')
-              }}
-            />
-          </label>
-          <div className="flex flex-wrap gap-2">
-            <button className="control primary-control" onClick={() => load(input)}>
-              {t.load}
-            </button>
-            <button
-              className="control"
-              onClick={() => {
-                const { game, player, outcome } = useGameStore.getState()
-                const pgn = gamePgn(game, player, outcome)
-                setInput(pgn)
-                load(pgn)
-              }}
-            >
-              {t.recent}
-            </button>
-            {cached && (
-              <button className="control" onClick={onRestore}>
-                {t.restore}
+          <legend className="mb-3 font-semibold">
+            {edit
+              ? t.load
+              : translate('เกมพร้อมวิเคราะห์', 'Game ready for analysis')}
+          </legend>
+          <div className="space-y-4" hidden={!edit}>
+            <label className="block text-sm">
+              {t.pgn}
+              <textarea
+                className="mt-1 block w-full rounded-md border border-edge bg-canvas p-3 font-mono"
+                value={input}
+                rows={5}
+                maxLength={maxPgnSize}
+                onChange={(event) => {
+                  setInput(event.target.value)
+                  setGames([])
+                  setError('')
+                }}
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button
+                className="control primary-control"
+                onClick={() => load(input)}
+              >
+                {t.load}
               </button>
-            )}
+              <button
+                className="control"
+                onClick={() => {
+                  const { game, player, outcome } = useGameStore.getState()
+                  const pgn = gamePgn(game, player, outcome)
+                  setInput(pgn)
+                  load(pgn)
+                }}
+              >
+                {t.recent}
+              </button>
+              {cached && (
+                <button className="control" onClick={onRestore}>
+                  {t.restore}
+                </button>
+              )}
+            </div>
+            <label className="block text-sm">
+              {t.file}
+              <input
+                type="file"
+                accept=".pgn,application/x-chess-pgn"
+                className="mt-1 block max-w-full text-sm file:mr-2 file:rounded file:bg-raised file:px-3 file:py-2"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  if (file) void fileUpload(file)
+                  event.currentTarget.value = ''
+                }}
+              />
+            </label>
           </div>
-          <label className="block text-sm">
-            {t.file}
-            <input
-              type="file"
-              accept=".pgn,application/x-chess-pgn"
-              className="mt-1 block max-w-full text-sm file:mr-2 file:rounded file:bg-raised file:px-3 file:py-2"
-              onChange={(event) => {
-                const file = event.target.files?.[0]
-                if (file) void fileUpload(file)
-                event.currentTarget.value = ''
-              }}
-            />
-          </label>
           {error && (
             <p role="alert" className="text-sm text-rose-200">
               {error}
@@ -188,7 +200,8 @@ export function Import({
                           pgnHeader(headers.White) ?? t.white,
                           pgnHeader(headers.Black) ?? t.black,
                         )}
-                        {pgnHeader(headers.Result) && ` · ${pgnHeader(headers.Result)}`}
+                        {pgnHeader(headers.Result) &&
+                          ` · ${pgnHeader(headers.Result)}`}
                       </option>
                     ) : null,
                   )}
@@ -240,6 +253,19 @@ export function Import({
                   .filter(Boolean)
                   .join(' · ')}
               </p>
+            </div>
+          )}
+          {!edit && (
+            <div className="space-y-2">
+              <p className="max-h-28 overflow-auto break-words text-sm text-secondary">
+                {input.replace(/^\s*\[.*\]\s*$/gm, '').trim()}
+              </p>
+              <button className="control" onClick={() => setEdit(true)}>
+                {translate(
+                  'แก้ไข PGN หรือเลือกเกมอื่น',
+                  'Edit PGN or choose another game',
+                )}
+              </button>
             </div>
           )}
         </fieldset>

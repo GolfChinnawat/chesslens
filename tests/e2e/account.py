@@ -66,5 +66,12 @@ with sync_playwright() as p:
  expect(page.get_by_text('ขาว ชนะ / เสมอ / แพ้:',exact=False)).to_contain_text('1 / 0 / 0')
  page.get_by_role('button',name='เปิดรีวิว').click()
  expect(page.get_by_role('region',name='กระดานรีวิวเกม')).to_be_visible()
+ page.get_by_label('วิเคราะห์เกมใหม่ที่ความลึก').select_option('12')
+ expect(page.get_by_role('button', name='เริ่มวิเคราะห์', exact=True)).to_be_enabled()
+ assert len(saved)==1
+ page.get_by_role('button', name='รีวิวเกมนี้', exact=True).click()
+ expect(page.get_by_role('button', name='เริ่มวิเคราะห์', exact=True)).to_be_in_viewport()
+ expect(page.get_by_role('combobox').filter(has_text='Alice')).to_be_visible()
+ expect(page.get_by_role('progressbar')).to_have_count(0)
  assert not errors,errors
  print('Passed signup confirmation UI, login, PGN, Stockfish, bearer-authenticated save, dashboard and reopening saved review')
