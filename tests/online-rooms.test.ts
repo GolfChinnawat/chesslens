@@ -396,6 +396,74 @@ it('isolates live room reads, rejects client writes and admits a single join', a
       id: board.id,
       black_id: outsider,
     })
+    await db.exec('reset role')
+    const preflight = readFileSync(
+      new URL('../supabase/checks/cancel-private-room.sql', import.meta.url),
+      'utf8',
+    )
+    const expectedCheck = (installed: boolean) => ({
+      rooms_rls: true,
+      room_columns: true,
+      rpc_exists: installed,
+      rpc_contract: installed,
+      rpc_permissions: installed,
+    })
+    expect((await db.query(preflight)).rows).toEqual([expectedCheck(false)])
+    await db.exec(
+      readFileSync(
+        new URL(
+          '../supabase/migrations/20261213000100_cancel_private_room.sql',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    )
+    expect((await db.query(preflight)).rows).toEqual([expectedCheck(true)])
+    const cancel = async (id: string, revision: number) =>
+      (
+        await db.query<{ closed: boolean }>(
+          'select public.cancel_private_room($1,$2) as closed',
+          [id, revision],
+        )
+      ).rows[0].closed
+    const asUser = async (user: string) => {
+      await db.exec('reset role; set role authenticated')
+      await db.query("select set_config('request.jwt.claim.sub', $1, false)", [
+        user,
+      ])
+    }
+    const create = async () => {
+      await db.exec('reset role; set role service_role')
+      return (
+        await db.query<{ id: string }>(
+          "insert into online_rooms(white_id,host_side,white_ms,black_ms) values ($1,'b',0,0) returning id",
+          [white],
+        )
+      ).rows[0].id
+    }
+    const roomId = await create()
+    await db.exec('reset role; set role anon')
+    await expect(cancel(roomId, 0)).rejects.toThrow()
+    await asUser(outsider)
+    expect(await cancel(roomId, 0)).toBe(false)
+    await asUser(black)
+    expect(await cancel(otherBoard.id, otherBoard.revision)).toBe(false)
+    await asUser(white)
+    expect(await cancel(roomId, 1)).toBe(false)
+    expect(await cancel(roomId, 0)).toBe(true)
+    expect(await cancel(roomId, 0)).toBe(false)
+    const replacement = await create()
+    expect(replacement).not.toBe(roomId)
+    const joinWaiting = (id: string) =>
+      db.query(
+        'update online_rooms set black_id=$1, revision=1, turn_started_at=now() where id=$2 and revision=0',
+        [black, id],
+      )
+    expect((await joinWaiting(roomId)).affectedRows).toBe(0)
+    expect((await joinWaiting(replacement)).affectedRows).toBe(1)
+    await asUser(white)
+    expect(await cancel(replacement, 0)).toBe(false)
+    expect(await cancel(replacement, 1)).toBe(false)
   } finally {
     await db.close()
   }

@@ -6,7 +6,7 @@ url = os.environ.get("CHESSLENS_TEST_URL", "http://127.0.0.1:4188/chesslens/")
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(
         executable_path=os.environ.get("CHESSLENS_CHROMIUM"),
-        args=["--no-sandbox", "--no-zygote", "--disable-gpu", "--single-process"],
+        args=[] if os.name == "nt" else ["--no-sandbox", "--no-zygote", "--disable-gpu", "--single-process"],
     )
     context = browser.new_context(viewport={"width": 390, "height": 844})
     page = context.new_page()

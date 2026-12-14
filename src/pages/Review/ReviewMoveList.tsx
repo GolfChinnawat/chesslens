@@ -16,7 +16,7 @@ export function ReviewMoveList({
   onSelectPly: (ply: number) => void
 }) {
   return (
-    <section className="panel">
+    <section className="panel review-move-list">
       <h3 className="mb-2 font-semibold">{t.moves}</h3>
       <ol className="flex max-h-28 lg:max-h-52 flex-wrap gap-1 overflow-auto">
         <li>

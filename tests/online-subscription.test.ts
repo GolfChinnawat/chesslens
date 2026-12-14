@@ -53,6 +53,14 @@ it('recovers missed joins and moves without Realtime and refreshes on foreground
     setNow: vi.fn(),
   })
   await vi.advanceTimersByTimeAsync(0)
+  mock.read.mockResolvedValueOnce({ data: null, error: { message: 'offline' } })
+  await vi.advanceTimersByTimeAsync(1500)
+  expect(room.id).toBe(id)
+  mock.read.mockResolvedValueOnce({ data: null, error: null })
+  await vi.advanceTimersByTimeAsync(1500)
+  expect(room).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(1500)
+  expect(room.id).toBe(id)
   server = { ...room, revision: 1, black_id: 'guest' }
   await vi.advanceTimersByTimeAsync(1500)
   expect(room.black_id).toBe('guest')
@@ -89,4 +97,44 @@ it('recovers missed joins and moves without Realtime and refreshes on foreground
   expect(room.revision).toBe(4)
   receive({ new: { id, revision: 5 } })
   expect(mock.read).toHaveBeenCalledTimes(reads + 1)
+  // A partial event during a pending read may represent a later server snapshot.
+  server = { ...room, revision: 6 }
+  receive({ new: { id, revision: 6 } })
+  receive({ new: { id, revision: 6 } })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(room.revision).toBe(6)
+  expect(mock.read).toHaveBeenCalledTimes(reads + 2)
+})
+
+it('does not overlap room reads and resumes polling after a slow request', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal(
+    'window',
+    Object.assign(new EventTarget(), { setInterval, clearInterval }),
+  )
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }))
+  mock.read.mockReset()
+  let finish!: (value: { data: null }) => void
+  mock.read.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  mock.read.mockResolvedValue({ data: null })
+  useRoomSubscription({
+    id: 'b6e429b0-87cc-42b6-881f-90e2916b4a81',
+    user: 'host',
+    online: true,
+    waitingForOpponent: true,
+    setRoom: vi.fn(),
+    clockOffset: { current: 0 },
+    setNow: vi.fn(),
+  })
+  window.dispatchEvent(new Event('focus'))
+  await vi.advanceTimersByTimeAsync(4500)
+  expect(mock.read).toHaveBeenCalledTimes(1)
+  finish({ data: null })
+  await vi.advanceTimersByTimeAsync(1500)
+  expect(mock.read).toHaveBeenCalledTimes(2)
 })

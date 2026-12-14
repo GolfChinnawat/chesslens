@@ -429,7 +429,7 @@ export function PlayPage() {
               href="https://github.com/GolfChinnawat/chesslens/issues/new?template=bug_report.yml"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-sm text-accent underline-offset-4 hover:underline"
+              className="inline-flex min-h-6 items-center text-sm text-accent underline-offset-4 hover:underline"
             >
               {translate('แจ้งบั๊กบน GitHub', 'Report a bug on GitHub')}
             </a>
