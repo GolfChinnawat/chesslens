@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { cloud } from '../../lib/cloud'
 import { CancelRoom } from './CancelRoom'
-import { openPrivateReview, resultReason } from './privateGame'
+import { resultReason } from './privateGame'
+import { openGameReview } from '../../lib/open-review'
 import { locale, translate } from '../../i18n/locale'
 import type { Room } from './types'
 
@@ -71,7 +72,7 @@ export function FriendGames({
         )
         return
       }
-      openPrivateReview(data.pgn, white ? 'w' : 'b')
+      openGameReview(data.pgn, white ? 'w' : 'b')
     } catch {
       setNotice(
         translate(

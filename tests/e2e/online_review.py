@@ -48,6 +48,9 @@ with sync_playwright() as pw:
             row.get_by_role("button", name="Review game").click()
             expect(page.get_by_label("Paste PGN")).to_have_value(data["pgn"])
             expect(page.get_by_label("Depth")).to_be_visible()
+            expect(page.get_by_role("button", name="Start analysis")).to_be_in_viewport()
+            expect(page.get_by_text("1. d4 1-0", exact=True)).to_be_visible()
+            expect(page.get_by_role("progressbar")).to_have_count(0)
             assert "online=" + ("b" if black else "w") in page.url
             page.goto(root + "?view=online")
         row.get_by_role("link").click()
@@ -79,6 +82,8 @@ with sync_playwright() as pw:
             page.get_by_role("button", name="Review this game").click()
             expect(page.get_by_label("Paste PGN")).to_have_value(data["pgn"])
             page.get_by_label("Depth").select_option("12", timeout=5000)
+            expect(page.get_by_role("progressbar")).to_have_count(0)
+            expect(page.get_by_role("button", name="Start analysis")).to_be_in_viewport()
             page.get_by_role("button", name="Start analysis").click()
             expect(page.get_by_role("region", name="Game review board")).to_be_visible(timeout=25000)
             review = page.get_by_role("region", name="Game review board")

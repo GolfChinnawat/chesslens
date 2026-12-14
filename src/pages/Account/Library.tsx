@@ -1,6 +1,8 @@
 import { pgnHeader } from '../../lib/pgn-display'
 import { translate } from '../../i18n/locale'
-import { accountStats } from '../../analysis/account-stats'
+import { accountStats, playerSide } from '../../analysis/account-stats'
+import { openGameReview } from '../../lib/open-review'
+import { reviewText } from '../../i18n/review-th'
 import { useEffect, useMemo, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import {
@@ -68,6 +70,10 @@ export function Library({ session }: { session: Session }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [open, setOpen] = useState<GameReview>()
+  const [pendingAnalysis, setPendingAnalysis] = useState<{
+    id: string
+    depth: ReviewDepth
+  }>()
   const [local] = useState(localReviews)
   const [imported, setImported] = useState(false)
 
@@ -231,13 +237,11 @@ export function Library({ session }: { session: Session }) {
             }
             void run(
               async () => {
-                const { error } = await cloud!
-                  .from('settings')
-                  .upsert({
-                    user_id: session.user.id,
-                    display_name,
-                    share_chess_name: shareName,
-                  })
+                const { error } = await cloud!.from('settings').upsert({
+                  user_id: session.user.id,
+                  display_name,
+                  share_chess_name: shareName,
+                })
                 if (error) throw error
               },
               translate('บันทึกโปรไฟล์แล้ว', 'Profile saved'),
@@ -524,6 +528,18 @@ export function Library({ session }: { session: Session }) {
               {pgnHeader(row.result) && ` · ${pgnHeader(row.result)}`}
               {pgnHeader(row.opening) && ` ${pgnHeader(row.opening)}`}
             </span>
+            <button
+              className="control primary-control"
+              disabled={busy}
+              onClick={() =>
+                openGameReview(
+                  row.pgn,
+                  review ? (playerSide(review, name) ?? undefined) : undefined,
+                )
+              }
+            >
+              {translate('รีวิวเกมนี้', 'Review this game')}
+            </button>
             {review && (
               <button className="control" onClick={() => setOpen(review)}>
                 {translate('เปิดรีวิว', 'Open review')}
@@ -537,10 +553,26 @@ export function Library({ session }: { session: Session }) {
                 )}
                 className="control"
                 disabled={busy}
-                value=""
+                value={
+                  pendingAnalysis?.id === row.id ? pendingAnalysis.depth : ''
+                }
                 onChange={(event) => {
                   const depth = Number(event.target.value) as ReviewDepth
-                  if (!depth) return
+                  setPendingAnalysis(depth ? { id: row.id, depth } : undefined)
+                }}
+              >
+                <option value="">{translate('วิเคราะห์ใหม่', 'Reanalyze')}</option>
+                {[12, 16, 18, 20].map((depth) => (
+                  <option key={depth}>{depth}</option>
+                ))}
+              </select>
+            )}
+            {review && pendingAnalysis?.id === row.id && (
+              <button
+                className="control"
+                disabled={busy}
+                onClick={() => {
+                  const { depth } = pendingAnalysis
                   void run(
                     async () => {
                       const engine = new StockfishEngine()
@@ -553,6 +585,7 @@ export function Library({ session }: { session: Session }) {
                           () => {},
                         )
                         await saveCloudReview(next)
+                        setPendingAnalysis(undefined)
                         setOpen(next)
                       } finally {
                         engine.destroy()
@@ -562,11 +595,8 @@ export function Library({ session }: { session: Session }) {
                   )
                 }}
               >
-                <option value="">{translate('วิเคราะห์ใหม่', 'Reanalyze')}</option>
-                {[12, 16, 18, 20].map((depth) => (
-                  <option key={depth}>{depth}</option>
-                ))}
-              </select>
+                {reviewText.analyze}
+              </button>
             )}
             <button
               className="control"

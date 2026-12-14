@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { Color, Move } from 'chess.js'
 import { CapturedPieces } from '../../components/CapturedPieces'
 import { MatchResult } from '../../components/MatchResult'
+import { openGameReview } from '../../lib/open-review'
 import { MoveInput } from '../../components/MoveInput'
 import { PlayBoard } from '../../components/play-board'
 import { botLevels, isBotLevel } from '../../engine/bot-levels'
@@ -180,6 +181,9 @@ export function PlayPage() {
                   }
                   reason={text.reasons[outcome.reason]}
                   side={player}
+                  onReview={history.length
+                    ? () => openGameReview(gamePgn(game, player, outcome), player)
+                    : undefined}
                 />
               )}
               <button

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { analyzeGame } from '../../analysis/review'
 import { StockfishEngine } from '../../engine'
 import { translate } from '../../i18n/locale'
+import { reviewText } from '../../i18n/review-th'
 import { cloud, cloudReview } from '../../lib/cloud'
 import type { GameReview, ImportedGame } from '../../types/review'
 import { ReviewBoard } from '../Review/ReviewBoard'
@@ -21,7 +22,7 @@ export default function DiscordReview({
   const [attempt, retry] = useState(0)
 
   useEffect(() => {
-    if (!cloud) return
+    if (!cloud || !attempt) return
     const client = cloud
     const controller = new AbortController()
     let engine: StockfishEngine | undefined
@@ -87,7 +88,24 @@ export default function DiscordReview({
           {translate('กลับกระดาน', 'Back to game')}
         </button>
       </header>
-      {result ? (
+      {!attempt ? (
+        <div className="panel space-y-3">
+          <p className="break-words">
+            {reviewText.players(
+              game.headers.White || reviewText.white,
+              game.headers.Black || reviewText.black,
+            )}
+            {' · '}
+            {game.headers.Result}
+          </p>
+          <p className="max-h-32 overflow-auto whitespace-pre-wrap break-words text-sm">
+            {game.pgn}
+          </p>
+          <button className="control primary-control" onClick={() => retry(1)}>
+            {reviewText.analyze}
+          </button>
+        </div>
+      ) : result ? (
         <ReviewBoard review={result} />
       ) : failed ? (
         <div className="panel space-y-2" role="status">
