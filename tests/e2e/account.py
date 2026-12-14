@@ -5,6 +5,7 @@ def encode(data): return base64.urlsafe_b64encode(json.dumps(data).encode()).dec
 user={'id':id,'aud':'authenticated','email':'alice@example.test','app_metadata':{},'user_metadata':{},'created_at':'2026-01-01T00:00:00Z'}
 jwt=encode({'alg':'HS256','typ':'JWT'})+'.'+encode({'sub':id,'exp':int(time.time())+3600,'role':'authenticated'})+'.signature'
 saved=[]
+profile={'display_name':'Alice','share_chess_name':False}
 with sync_playwright() as p:
  browser=p.chromium.launch(executable_path=os.environ.get('CHESSLENS_CHROMIUM'),args=['--no-sandbox','--no-zygote'])
  page=browser.new_page(viewport={'width':1280,'height':800})
@@ -17,7 +18,12 @@ with sync_playwright() as p:
   if request.method=='OPTIONS': route.fulfill(status=204,headers=headers); return
   if path.endswith('/signup'): result={'user':user}
   elif path.endswith('/token'): result={'access_token':jwt,'refresh_token':'mock-refresh','expires_in':3600,'token_type':'bearer','user':user}
-  elif path.endswith('/settings'): result=[{'display_name':'Alice'}]
+  elif path.endswith('/settings'):
+   if request.method=='POST':
+    args=request.post_data_json
+    assert args['user_id']==id
+    profile.update(args)
+   result=[profile]
   elif path.endswith('/mistake_positions'): result=[]
   elif path.endswith('/games'): result=saved
   elif path.endswith('/rpc/save_review'):
@@ -41,6 +47,12 @@ with sync_playwright() as p:
  page.get_by_label('รหัสผ่าน').fill('test-only-password')
  page.get_by_role('button',name='เข้าสู่ระบบ',exact=True).click()
  expect(page.get_by_role('heading',name='คลังเกมของฉัน')).to_be_visible()
+ sharing=page.get_by_role('checkbox',name='แสดงชื่อหมากรุก',exact=False)
+ expect(sharing).not_to_be_checked()
+ sharing.check()
+ page.get_by_role('button',name='บันทึก',exact=True).click()
+ expect(page.get_by_text('บันทึกโปรไฟล์แล้ว',exact=True)).to_be_visible()
+ assert profile['share_chess_name'] is True
  page.get_by_role('link',name='รีวิวเกม').click()
  page.get_by_label('วางข้อความ PGN').fill('[White "Alice"]\n[Black "Bob"]\n\n1. e4 e5 2. Nf3 Nc6 1-0')
  page.get_by_role('button',name='นำเข้าเกม',exact=True).click()

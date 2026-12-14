@@ -6,11 +6,13 @@ export function MatchResult({
   result,
   reason,
   side,
+  opponent,
   onReview,
 }: {
   result: string
   reason: string
   side: Color
+  opponent?: string
   onReview?: () => void
 }) {
   const headingId = useId()
@@ -41,6 +43,11 @@ export function MatchResult({
         <h2 id={headingId} className="text-3xl font-bold text-accent">
           {title}
         </h2>
+        {opponent && (
+          <p className="break-all">
+            {translate('คู่แข่ง', 'Opponent')} · <bdi>{opponent}</bdi>
+          </p>
+        )}
         <p className="text-secondary">
           {translate('ผล', 'Result')} {result} · {reason}
         </p>

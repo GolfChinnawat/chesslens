@@ -48,10 +48,12 @@ export function ReviewBoard({
   review,
   analyzing = false,
   initialPly = 0,
+  initialFlipped = false,
   onOpenPracticeQueue,
 }: {
   review: GameReview
   initialPly?: number
+  initialFlipped?: boolean
   onOpenPracticeQueue?: () => void
   analyzing?: boolean
 }) {
@@ -65,7 +67,7 @@ export function ReviewBoard({
   const [share, setShare] = useState<{ url?: string; copied: boolean }>()
   const [auto, setAuto] = useState(false)
   const [ply, setPly] = useState(initialPly)
-  const [flipped, setFlipped] = useState(false)
+  const [flipped, setFlipped] = useState(initialFlipped)
   const [more, setMore] = useState(false)
   const [mode, setMode] = useState<'after' | 'before' | 'retry'>('after')
   const [trial, setTrial] = useState<PositionEval | null>()

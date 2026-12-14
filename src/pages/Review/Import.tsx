@@ -15,6 +15,7 @@ import {
 
 type Props = {
   initialPgn?: string
+  initialGames?: ImportedGame[]
   busy: boolean
   cached: GameReview | null
   onRestore: () => void
@@ -23,19 +24,29 @@ type Props = {
 
 const maxPgnSize = 2 * 1024 * 1024
 
+export function parseOnlineGame(pgn: string) {
+  if (!pgn || pgn.length > maxPgnSize) return []
+  try {
+    return importGames(pgn)
+  } catch {
+    return []
+  }
+}
+
 export function Import({
   initialPgn = '',
+  initialGames = [],
   busy,
   cached,
   onRestore,
   onAnalyze,
 }: Props) {
   const [input, setInput] = useState(initialPgn)
-  const [games, setGames] = useState<ImportedGame[]>([])
+  const [games, setGames] = useState<ImportedGame[]>(initialGames)
   const [selected, setSelected] = useState(0)
   const [depth, setDepth] = useState<ReviewDepth>(16)
   const [multiPV, setMultiPV] = useState(3)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(initialPgn && !games.length ? t.invalid : '')
 
   const [filter, setFilter] = useState('')
   const gamePicker = useRef<HTMLSelectElement>(null)

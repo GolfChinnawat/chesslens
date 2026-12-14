@@ -9,7 +9,7 @@ import { StockfishEngine } from '../../engine'
 import { reviewText as t } from '../../i18n/review-th'
 import { readReview, reviewKey, saveReview } from '../../store/review-cache'
 import type { GameReview, ImportedGame, ReviewDepth } from '../../types/review'
-import { Import } from './Import'
+import { Import, parseOnlineGame } from './Import'
 import { ReviewBoard } from './ReviewBoard'
 
 export default function ReviewPage() {
@@ -21,6 +21,7 @@ export default function ReviewPage() {
       return ''
     }
   })
+  const [onlineGames] = useState(() => parseOnlineGame(onlinePgn))
   const [shared] = useState(() => readReviewLink(window.location.hash))
   const [showShared, setShowShared] = useState(!!shared)
   const [reviewPly, setReviewPly] = useState(0)
@@ -178,6 +179,7 @@ export default function ReviewPage() {
       {!practice && !showShared && opening && !partial && (
         <Import
           initialPgn={onlinePgn}
+          initialGames={onlineGames}
           busy={!!progress}
           cached={review}
           onRestore={() => {
@@ -220,6 +222,10 @@ export default function ReviewPage() {
             review={(partial ?? review)!}
             analyzing={!!partial}
             initialPly={partial ? 0 : reviewPly}
+            initialFlipped={
+              onlineGames[0]?.pgn === (partial ?? review)?.game.pgn &&
+              new URLSearchParams(location.search).get('online') === 'b'
+            }
             onOpenPracticeQueue={openPracticeQueue}
           />
         </div>

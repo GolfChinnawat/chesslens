@@ -278,10 +278,10 @@
 /* Friend mockup: lobby and private match, scoped outside Discord. */
 .online-page .online-match-layout { display:grid; gap:16px; align-items:stretch; }
 .online-page:has(.online-match-layout) { max-width:110rem; padding-block:4px; }
-.online-page:has(.online-match-layout) > header { margin-bottom:4px; }
-.online-page:has(.online-match-layout) > header h1 { font-size:20px; }
+.online-page:has(.online-match-layout) > header { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; justify-content:space-between; margin-bottom:4px; }
+.online-page:has(.online-match-layout) > header h1 { font-size:20px; margin:0; }
 .online-board-column { display:contents; }
-.online-board-frame { width:100%; min-width:0; max-width: min(780px, calc(100dvh - 130px)); margin-inline:auto; padding:6px; }
+.online-board-frame { width:100%; min-width:0; max-width:min(780px, max(300px, calc(100dvh - 150px))); aspect-ratio:1; align-self:start; margin-inline:auto; padding:6px; }
 .online-player-clocks { display:flex; flex-direction:column-reverse; justify-content:space-between; gap:16px; min-width:0; }
 .online-room-controls { min-width:0; padding:20px; }
 .online-room-controls > [role=status] { background:#1f2e0d; color:#c6ff7a; }
@@ -290,15 +290,24 @@
 .online-invite-code strong { font-size:clamp(18px,2vw,30px); letter-spacing:.08em; overflow-wrap:anywhere; }
 .online-invite-code button { width:100%; background:#97ff12; color:#111705; }
 @media(min-width:1100px) {
- .online-page .online-match-layout { grid-template-columns:minmax(240px,340px) minmax(0,780px) minmax(220px,320px); justify-content:center; }
+ .online-page .online-match-layout {
+   --rail: 340px;
+   --match-gap: 16px;
+   gap: var(--match-gap);
+   grid-template-columns:minmax(240px,var(--rail)) minmax(0,780px) minmax(240px,var(--rail));
+   justify-content:center;
+   /* Leave half the unused viewport height below the board for centering on entry. */
+   padding-bottom:max(75px, calc(50dvh - 390px), calc(50dvh - 50% + var(--rail) + var(--match-gap)));
+ }
  .online-room-controls { grid-column:1; grid-row:1; }
  .online-board-frame { grid-column:2; grid-row:1; }
  .online-player-clocks { grid-column:3; grid-row:1; }
+ .online-player-clocks[data-side="b"] { flex-direction:column; }
 }
 @media(max-width:1099px) {
  .online-player-clocks { flex-direction:row; }
  .online-player-clocks > * { flex:1; min-width:0; }
- .online-board-frame { max-width:min(100%,650px); }
+ .online-board-frame { max-width:min(100%,650px,max(280px,calc(100dvh - 96px))); }
 }
 
 /* Compact review keeps the selected move close to the board. */

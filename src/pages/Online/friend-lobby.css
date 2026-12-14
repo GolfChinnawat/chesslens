@@ -32,6 +32,12 @@
 .history-empty { padding:26px; text-align:center; color:var(--color-muted); }
 .friend-row { display:flex; align-items:center; }
 .friend-row:hover { border-color:var(--color-edge); }
+.friend-link,.game-detail { min-width:0; }
+.game-dates { display:grid; gap:4px; }
+.history-review { margin-right:12px; min-height:44px; }
+@media(max-width:740px) {
+ .friend-row .history-review { margin:0 12px 12px; }
+}
 .friend-link { display:grid; flex:1; grid-template-columns:105px 1fr auto auto; gap:20px; align-items:center; border-radius:14px; padding:14px 18px; }
 .game-state { background:#30362b; color:#dde5d5; font-weight:600; text-align:center; border-radius:9px; padding:7px 4px; }
 .game-state.win,.game-state.live { color:#b8f779; background:#293d1a; }

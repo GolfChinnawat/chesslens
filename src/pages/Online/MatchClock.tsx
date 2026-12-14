@@ -28,10 +28,15 @@ export function MatchClock({
       className={`min-w-0 rounded-lg border px-3 py-2 ${timed && active ? 'border-accent bg-accent/10' : 'border-line bg-surface'}`}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm font-semibold">
-        <span>
+        <span className="min-w-0 truncate">
           {translate('ฝ่าย', 'Side: ')}
           {label}
-          {name && ` · ${name}`}
+          {name && (
+            <>
+              {' '}
+              · <bdi title={name}>{name}</bdi>
+            </>
+          )}
           {yours ? translate(' · คุณ', ' · You') : ''}
         </span>
         {timed && active && (

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { cloud } from '../../lib/cloud'
 import { CancelRoom } from './CancelRoom'
+import { openPrivateReview, resultReason } from './privateGame'
 import { locale, translate } from '../../i18n/locale'
 import type { Room } from './types'
 
@@ -15,7 +16,12 @@ type Summary = Pick<
   | 'timed'
   | 'revision'
   | 'reason'
-> & { updated_at: string }
+> & {
+  updated_at: string
+  started_at: string | null
+  ended_at: string | null
+  opponent_name: string | null
+}
 const pageSize = 5
 const dateFormat = new Intl.DateTimeFormat(
   locale === 'th' ? 'th-TH' : 'en-GB',
@@ -27,12 +33,6 @@ const dateFormat = new Intl.DateTimeFormat(
     minute: '2-digit',
   },
 )
-const reasons: Record<string, string> = {
-  mate: translate('รุกฆาต', 'Checkmate'),
-  resign: translate('ยอมแพ้', 'Resignation'),
-  timeout: translate('หมดเวลา', 'Time out'),
-  draw: translate('เสมอ', 'Draw'),
-}
 
 export function FriendGames({
   user,
@@ -48,26 +48,89 @@ export function FriendGames({
   const [limit, setLimit] = useState(pageSize)
   const [retry, setRetry] = useState(0)
   const [failed, setFailed] = useState(false)
+  const [reviewing, setReviewing] = useState('')
+  async function review(room: Summary, white: boolean) {
+    if (!cloud || reviewing) return
+    setReviewing(room.id)
+    setNotice('')
+    try {
+      const { data, error } = await cloud
+        .from('online_rooms')
+        .select('pgn')
+        .eq('id', room.id)
+        .is('discord_instance', null)
+        .not('result', 'is', null)
+        .single()
+      if (error || !data) throw error
+      const { Chess } = await import('chess.js')
+      const game = new Chess()
+      game.loadPgn(data.pgn)
+      if (!game.history().length) {
+        setNotice(
+          translate('เกมนี้ยังไม่มีตาเดินให้รีวิว', 'There are no moves to review.'),
+        )
+        return
+      }
+      openPrivateReview(data.pgn, white ? 'w' : 'b')
+    } catch {
+      setNotice(
+        translate(
+          'เปิดรีวิวไม่ได้ กรุณาลองอีกครั้ง',
+          'Could not open the review. Please try again.',
+        ),
+      )
+    } finally {
+      setReviewing('')
+    }
+  }
 
   useEffect(() => {
     if (!cloud || !online) return
     const client = cloud
     let live = true
+    let latest = 0
     async function load() {
+      const request = ++latest
       const query = client
-        .from('online_rooms')
+        .from('private_room_history')
         .select(
-          'id,white_id,black_id,room_code,host_side,result,timed,revision,reason,updated_at',
+          'id,white_id,black_id,room_code,host_side,result,timed,revision,reason,updated_at,started_at,ended_at,opponent_name',
         )
-        .is('discord_instance', null)
         .or(`white_id.eq.${user},black_id.eq.${user}`)
-      const { data, error } = await (
+      const response = await (
         finished ? query.not('result', 'is', null) : query.is('result', null)
       )
-        .order('updated_at', { ascending: false })
+        .order('history_at', { ascending: false })
         .order('id')
         .limit(limit + 1)
-      if (!live) return
+      // Keep history accessible while the database is still on the previous schema.
+      let { data, error } = response
+      if (error?.code === 'PGRST205' || error?.code === '42P01') {
+        const legacy = client
+          .from('online_rooms')
+          .select(
+            'id,white_id,black_id,room_code,host_side,result,timed,revision,reason,updated_at',
+          )
+          .is('discord_instance', null)
+          .or(`white_id.eq.${user},black_id.eq.${user}`)
+        const fallback = await (
+          finished
+            ? legacy.not('result', 'is', null)
+            : legacy.is('result', null)
+        )
+          .order('updated_at', { ascending: false })
+          .order('id')
+          .limit(limit + 1)
+        data =
+          fallback.data?.map((row) => ({
+            ...row,
+            started_at: null,
+            ended_at: null,
+            opponent_name: null,
+          })) ?? null
+        error = fallback.error
+      }
+      if (!live || request !== latest) return
       setFailed(!!error)
       if (data) setRows(data)
     }
@@ -135,27 +198,36 @@ export function FriendGames({
             loss: translate('แพ้', 'Lost'),
           }[state]
           const canClose = !r.black_id && !r.result && r.white_id === user
+          const date = r.ended_at ?? r.updated_at
           return (
             <div key={r.id} className="friend-row">
               <a href={'?' + params} className="friend-link">
                 <span className={'game-state ' + state}>{status}</span>
                 <span className="game-detail">
+                  {r.opponent_name && (
+                    <strong className="break-all">
+                      {translate('คู่แข่ง', 'Opponent')} ·{' '}
+                      <bdi>{r.opponent_name}</bdi>
+                    </strong>
+                  )}
                   <strong>
                     <i
                       aria-hidden="true"
                       className={white ? 'stone white' : 'stone black'}
                     />
+                    {translate('คุณเล่น', 'You played ')}
                     {white
                       ? translate('ขาว', 'White')
                       : translate('ดำ', 'Black')}{' '}
                     ·{' '}
                     {r.reason
-                      ? reasons[r.reason]
+                      ? resultReason(r, white)
                       : r.timed
                         ? translate('จับเวลา', 'Timed')
                         : translate('ไม่จำกัดเวลา', 'Unlimited')}
                   </strong>
                   <span>
+                    {r.result && r.result + ' · '}
                     {r.room_code.slice(0, 5)}-{r.room_code.slice(5)}
                     {finished && (
                       <>
@@ -168,9 +240,20 @@ export function FriendGames({
                     )}
                   </span>
                 </span>
-                <time dateTime={r.updated_at}>
-                  {dateFormat.format(new Date(r.updated_at))}
-                </time>
+                <span className="game-dates">
+                  {r.started_at && (
+                    <time dateTime={r.started_at}>
+                      {translate('เริ่ม', 'Started')}{' '}
+                      {dateFormat.format(new Date(r.started_at))}
+                    </time>
+                  )}
+                  <time dateTime={date}>
+                    {r.ended_at
+                      ? translate('จบเมื่อ', 'Ended')
+                      : translate('บันทึกเมื่อ', 'Recorded')}{' '}
+                    {dateFormat.format(new Date(date))}
+                  </time>
+                </span>
                 <span className="game-open">
                   {finished
                     ? translate('ดูเกม', 'View game')
@@ -178,6 +261,18 @@ export function FriendGames({
                   <span aria-hidden="true">›</span>
                 </span>
               </a>
+              {finished && (
+                <button
+                  type="button"
+                  className="control history-review"
+                  disabled={!!reviewing || !online}
+                  onClick={() => void review(r, white)}
+                >
+                  {reviewing === r.id
+                    ? translate('กำลังเปิด…', 'Opening…')
+                    : translate('รีวิวเกม', 'Review game')}
+                </button>
+              )}
               {canClose && (
                 <CancelRoom
                   room={r}
