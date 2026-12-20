@@ -6,7 +6,7 @@ import {
   type Square,
 } from 'chess.js'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { Chessboard } from 'react-chessboard'
+import { Chessboard } from './chessboard'
 import { playMessages as text } from '../i18n'
 
 const promotions = [

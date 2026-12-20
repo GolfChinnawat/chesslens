@@ -1,4 +1,4 @@
-import { Chessboard } from 'react-chessboard'
+import { Chessboard } from '../../components/chessboard'
 import { readReviewLink } from '../../analysis/review-link'
 import { translate } from '../../i18n/locale'
 import { readPracticeQueue } from '../../store/practice-queue'

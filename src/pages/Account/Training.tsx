@@ -1,7 +1,7 @@
 import { translate } from '../../i18n/locale'
 import { useState } from 'react'
 import { Chess } from 'chess.js'
-import { Chessboard } from 'react-chessboard'
+import { Chessboard } from '../../components/chessboard'
 import { cloud } from '../../lib/cloud'
 
 export type Card = {

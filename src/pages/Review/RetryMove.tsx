@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom'
 import { Chess, type Square } from 'chess.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Chessboard } from 'react-chessboard'
+import { Chessboard } from '../../components/chessboard'
 import { StockfishEngine } from '../../engine'
 import { formatScore } from '../../analysis/score'
 import { decodeEvaluation } from '../../analysis/review'

@@ -2,7 +2,7 @@ import { translate } from '../../i18n/locale'
 import { strategicHint } from '../../analysis/practice-hint'
 import { useState } from 'react'
 import { Chess, type Color, type Square } from 'chess.js'
-import { Chessboard } from 'react-chessboard'
+import { Chessboard } from '../../components/chessboard'
 import type { GameReview } from '../../types/review'
 import {
   puzzleId,
