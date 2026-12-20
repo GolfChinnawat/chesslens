@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom'
 import { Chess, type Square } from 'chess.js'
 import { useState } from 'react'
-import { Chessboard } from 'react-chessboard'
+import { Chessboard } from '../../components/chessboard'
 import { classificationText as t } from '../../i18n/classification-th'
 
 export function PlanBoard({
