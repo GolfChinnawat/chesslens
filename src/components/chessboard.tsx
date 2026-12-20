@@ -23,7 +23,8 @@ export function Chessboard({
   }
 
   function clearMarks() {
-    if (marks.length) setMarks([])
+    // The drag handler may have been registered before the latest right click.
+    setMarks((current) => (current.length ? [] : current))
   }
 
   return (

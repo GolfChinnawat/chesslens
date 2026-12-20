@@ -72,6 +72,8 @@ with sync_playwright() as playwright:
     page.goto(url + "?lang=en")
     knight = square("g1").locator('[data-piece="wN"]')
     expect(knight).to_have_attribute("draggable", "true")
+    # Match the promotion test and let the initial position animation finish.
+    page.wait_for_timeout(250)
     square("g1").click(button="right")
     expect(tile("g1")).to_have_css("box-shadow", red)
     knight.drag_to(square("f3"))
