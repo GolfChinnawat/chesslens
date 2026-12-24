@@ -51,7 +51,7 @@ export function MatchResult({
         <p className="text-secondary">
           {translate('ผล', 'Result')} {result} · {reason}
         </p>
-        <div className="flex flex-wrap gap-2">
+        <div className="match-result-actions">
           {onReview && (
             <button className="control primary-control" onClick={onReview}>
               {translate('รีวิวเกมนี้', 'Review this game')}
